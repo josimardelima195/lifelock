@@ -1,0 +1,6 @@
+{
+  "appId": "com.lifelock.app",
+  "appName": "LIFELOCK",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" }
+}
