@@ -1,0 +1,10 @@
+{
+  "name": "LIFELOCK — Recupere o seu tempo",
+  "short_name": "LIFELOCK",
+  "description": "Proteção digital, hábitos e foco.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c1422",
+  "theme_color": "#101b2d",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
