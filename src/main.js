@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { Capacitor } from "@capacitor/core";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import "./styles.css";
 
 const supabase = createClient(
@@ -15,6 +17,39 @@ const time = s => s || "—";
 const clock = n => String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 const mins = n => Math.floor(n/60) ? Math.floor(n/60)+"h "+(n%60)+"min" : n+"min";
 
+async function requestReminderPermission() {
+  if (Capacitor.isNativePlatform()) {
+    const permission = await LocalNotifications.requestPermissions();
+    return permission.display === "granted";
+  }
+  if ("Notification" in window) return (await Notification.requestPermission()) === "granted";
+  return false;
+}
+async function scheduleTaskReminder(task) {
+  if (!task.remind || !task.time || task.date !== today() || task.done) return;
+  const parts = task.time.split(":").map(Number);
+  const at = new Date();
+  at.setHours(parts[0], parts[1], 0, 0);
+  if (at <= new Date()) return;
+  if (Capacitor.isNativePlatform()) {
+    const permission = await LocalNotifications.checkPermissions();
+    if (permission.display !== "granted") return;
+    const pending = await LocalNotifications.getPending();
+    if (pending.notifications.some(n => n.extra && n.extra.taskId === task.id)) return;
+    await LocalNotifications.schedule({ notifications: [{
+      title: "Está na hora: " + task.title,
+      body: "Você reservou este tempo para si. Comece agora.",
+      id: Math.floor(Date.now() % 2147483647),
+      schedule: { at: at },
+      extra: { taskId: task.id }
+    }] });
+  } else if ("Notification" in window && Notification.permission === "granted") {
+    setTimeout(() => new Notification("Está na hora: " + task.title, { body: "Você reservou este tempo para si. Comece agora.", icon: "/icon.svg" }), at.getTime() - Date.now());
+  }
+}
+async function restoreTaskReminders() {
+  for (const task of data.tasks) await scheduleTaskReminder(task);
+}
 async function save() {
   localStorage.setItem("lifelock-data", JSON.stringify(data));
   if (!user) return;
@@ -78,7 +113,7 @@ function home() {
 }
 function routine() {
   const tasks=taskList();
-  return '<section class="page-intro"><p class="eyebrow">PLANEAMENTO PESSOAL</p><h1>A sua rotina.</h1><p>Organize trabalho, estudo, leitura, corrida, descanso e tudo o que é importante.</p></section><div class="content-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">AGENDA DE HOJE</p><h3>Atividades</h3></div><span class="count-chip">'+tasks.filter(t=>t.done).length+'/'+tasks.length+'</span></div>'+(tasks.length?tasks.map(t=>'<div class="task-row"><span class="task-time">'+esc(t.time||"—")+'</span><button class="check '+(t.done?"checked":"")+'" data-task="'+t.id+'">'+(t.done?"✓":"")+'</button><div class="task-info"><b class="'+(t.done?"done-text":"")+'">'+esc(t.title)+'</b><small>'+esc(t.category||"Pessoal")+'</small></div><button class="icon-button" data-delete="'+t.id+'">×</button></div>').join(""):'<p class="muted">Sem atividades para hoje.</p>')+'</section><section class="panel"><p class="eyebrow">ADICIONAR À ROTINA</p><h3>Nova atividade</h3><form id="task-form" class="stack-form"><label>O que vai fazer?<input name="title" placeholder="Ex.: Estudar inglês" required maxlength="80"></label><div class="field-grid"><label>Horário<input name="time" type="time" value="19:00"></label><label>Categoria<select name="category"><option>Produtividade</option><option>Estudo</option><option>Saúde</option><option>Leitura</option><option>Trabalho</option><option>Descanso</option><option>Espiritualidade</option><option>Pessoal</option></select></label></div><button class="btn primary full">Adicionar atividade</button></form></section></div><section class="panel habit-panel"><p class="eyebrow">CONSISTÊNCIA</p><h3>Os seus hábitos</h3>'+data.habits.map(h=>habitRow(h)).join("")+'<form id="habit-form" class="inline-form"><input name="title" placeholder="Adicionar um novo hábito…" required maxlength="70"><button class="btn secondary">Adicionar</button></form></section>';
+  return '<section class="page-intro"><p class="eyebrow">PLANEAMENTO PESSOAL</p><h1>A sua rotina.</h1><p>Organize trabalho, estudo, leitura, corrida, descanso e tudo o que é importante.</p></section><div class="content-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">AGENDA DE HOJE</p><h3>Atividades</h3></div><span class="count-chip">'+tasks.filter(t=>t.done).length+'/'+tasks.length+'</span></div>'+(tasks.length?tasks.map(t=>'<div class="task-row"><span class="task-time">'+esc(t.time||"—")+'</span><button class="check '+(t.done?"checked":"")+'" data-task="'+t.id+'">'+(t.done?"✓":"")+'</button><div class="task-info"><b class="'+(t.done?"done-text":"")+'">'+esc(t.title)+'</b><small>'+esc(t.category||"Pessoal")+'</small></div><button class="icon-button" data-delete="'+t.id+'">×</button></div>').join(""):'<p class="muted">Sem atividades para hoje.</p>')+'</section><section class="panel"><p class="eyebrow">ADICIONAR À ROTINA</p><h3>Nova atividade</h3><form id="task-form" class="stack-form"><label>O que vai fazer?<input name="title" placeholder="Ex.: Estudar inglês" required maxlength="80"></label><div class="field-grid"><label>Horário<input name="time" type="time" value="19:00"></label><label>Categoria<select name="category"><option>Produtividade</option><option>Estudo</option><option>Saúde</option><option>Leitura</option><option>Trabalho</option><option>Descanso</option><option>Espiritualidade</option><option>Pessoal</option></select></label></div><label class="inline-check"><input type="checkbox" name="remind" checked> Lembrar-me desta atividade</label><button class="btn primary full">Adicionar atividade</button></form></section></div><section class="panel habit-panel"><p class="eyebrow">CONSISTÊNCIA</p><h3>Os seus hábitos</h3>'+data.habits.map(h=>habitRow(h)).join("")+'<form id="habit-form" class="inline-form"><input name="title" placeholder="Adicionar um novo hábito…" required maxlength="70"><button class="btn secondary">Adicionar</button></form></section>';
 }
 function focusPage() {
   return '<section class="page-intro"><p class="eyebrow">CONCENTRAÇÃO SEM PRESSA</p><h1>Proteja o seu foco.</h1><p>Reserve um período para uma tarefa importante.</p></section><section class="focus-card"><p class="eyebrow">SESSÃO DE CONCENTRAÇÃO</p><div class="focus-clock" id="clock">'+clock(seconds)+'</div><p class="muted" id="focus-status">'+(timer?"Sessão em andamento":"Um período de cada vez.")+'</p><div class="focus-presets"><button data-min="15">15 min</button><button class="selected" data-min="25">25 min</button><button data-min="45">45 min</button><button data-min="60">60 min</button></div><div class="focus-actions"><button class="btn primary" id="start">'+(timer?"Continuar":"Começar sessão")+'</button><button class="btn secondary" id="reset">Reiniciar</button></div><p class="tiny muted">Esta versão controla a sessão dentro do LIFELOCK. Ainda não bloqueia outras aplicações do dispositivo.</p></section>';
@@ -88,7 +123,7 @@ function progress() {
   return '<section class="page-intro"><p class="eyebrow">EVOLUÇÃO, NÃO PERFEIÇÃO</p><h1>O seu progresso.</h1><p>Observe a sua consistência e ajuste o plano quando necessário.</p></section><section class="stat-grid"><article class="stat-card"><span class="stat-label">FOCO ACUMULADO</span><b>'+mins(data.focusMinutes)+'</b><small>'+(data.focusSessions||[]).length+' sessões concluídas</small></article><article class="stat-card"><span class="stat-label">HÁBITOS DE HOJE</span><b>'+completed+'/'+data.habits.length+'</b><small>Concluídos</small></article><article class="stat-card"><span class="stat-label">TEMPO POTENCIAL / MÊS</span><b>'+Math.round(Number(data.onboarding.screenHours||0)*30)+'h</b><small>Estimativa do questionário</small></article></section><section class="panel"><p class="eyebrow">COMPROMISSO PESSOAL</p><h3>Um dia de cada vez</h3><p class="muted">Escolha um compromisso realista para a sua rotina.</p><div class="commitment-row"><button class="btn secondary" data-commit="7">7 dias</button><button class="btn secondary" data-commit="30">30 dias</button><button class="btn secondary" data-commit="90">90 dias</button></div><p class="tiny muted">Compromisso atual: '+(data.settings.commitment||"Não definido")+' dias.</p></section><section class="panel"><p class="eyebrow">SESSÕES RECENTES</p><h3>Histórico de foco</h3>'+((data.focusSessions||[]).slice(-5).reverse().map(s=>'<div class="habit-row"><span>'+new Date(s.date).toLocaleDateString("pt-PT")+'</span><small>'+s.minutes+' minutos</small></div>').join("")||'<p class="muted">As sessões concluídas aparecerão aqui.</p>')+'</section>';
 }
 function settings() {
-  return '<section class="page-intro"><p class="eyebrow">A SUA CONTA E AS SUAS REGRAS</p><h1>Definições.</h1><p>Altere o seu plano e escolha os horários.</p></section><section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake" type="time" value="'+esc(data.settings.wake||"06:30")+'"></label><label>Hora de dormir<input id="sleep" type="time" value="'+esc(data.settings.sleep||"22:30")+'"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section><section class="panel"><p class="eyebrow">PROTEÇÃO DO DISPOSITIVO</p><h3>Bloqueio de aplicações e sites</h3><p class="muted">O painel organiza horários e objetivos. O bloqueio efetivo de outras aplicações, navegação e conteúdo adulto exige componentes nativos e permissões específicas. Ainda não está ativo nesta versão.</p><div class="notice">Não considere o LIFELOCK uma proteção completa contra pornografia até o módulo nativo ser desenvolvido e testado.</div></section><section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sincronização é feita na sua conta LIFELOCK.</p><button class="btn secondary" id="export">Exportar os meus dados</button></section>';
+  return '<section class="page-intro"><p class="eyebrow">A SUA CONTA E AS SUAS REGRAS</p><h1>Definições.</h1><p>Altere o seu plano e escolha os horários.</p></section><section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake" type="time" value="'+esc(data.settings.wake||"06:30")+'"></label><label>Hora de dormir<input id="sleep" type="time" value="'+esc(data.settings.sleep||"22:30")+'"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section><section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Ative as notificações para receber lembretes das atividades que adicionou. No Android, o LIFELOCK pode programar notificações locais para os horários escolhidos.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section><section class="panel"><p class="eyebrow">PROTEÇÃO DO DISPOSITIVO</p><h3>Bloqueio de aplicações e sites</h3><p class="muted">O painel organiza horários e objetivos. O bloqueio efetivo de outras aplicações, navegação e conteúdo adulto exige componentes nativos e permissões específicas. Ainda não está ativo nesta versão.</p><div class="notice">Não considere o LIFELOCK uma proteção completa contra pornografia até o módulo nativo ser desenvolvido e testado.</div></section><section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sincronização é feita na sua conta LIFELOCK.</p><button class="btn secondary" id="export">Exportar os meus dados</button></section>';
 }
 function render() {
   if(!user) return auth();
@@ -100,13 +135,14 @@ function bind() {
   document.querySelectorAll("[data-habit]").forEach(b=>b.addEventListener("click",async()=>{const h=data.habits.find(x=>x.id===b.dataset.habit);h.doneDates=h.doneDates||[];h.doneDates=h.doneDates.includes(today())?h.doneDates.filter(d=>d!==today()):h.doneDates.concat(today());await save();render();}));
   document.querySelectorAll("[data-task]").forEach(b=>b.addEventListener("click",async()=>{const t=data.tasks.find(x=>x.id===b.dataset.task);t.done=!t.done;await save();render();}));
   document.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",async()=>{data.tasks=data.tasks.filter(t=>t.id!==b.dataset.delete);await save();render();}));
-  document.querySelector("#task-form")?.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);data.tasks.push({id:crypto.randomUUID(),title:f.get("title").trim(),time:f.get("time"),category:f.get("category"),date:today(),done:false});await save();render();});
+  document.querySelector("#task-form")?.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const task={id:crypto.randomUUID(),title:f.get("title").trim(),time:f.get("time"),category:f.get("category"),date:today(),done:false,remind:f.has("remind")};data.tasks.push(task);await save();await scheduleTaskReminder(task);render();});
   document.querySelector("#habit-form")?.addEventListener("submit",async e=>{e.preventDefault();const title=new FormData(e.currentTarget).get("title").trim();if(title){data.habits.push({id:crypto.randomUUID(),title:title,doneDates:[]});await save();render();}});
   document.querySelectorAll("[data-min]").forEach(b=>b.addEventListener("click",()=>{seconds=Number(b.dataset.min)*60;document.querySelector("#clock").textContent=clock(seconds);document.querySelectorAll("[data-min]").forEach(x=>x.classList.toggle("selected",x===b));}));
   document.querySelector("#start")?.addEventListener("click",()=>{if(timer){clearInterval(timer);timer=null;document.querySelector("#focus-status").textContent="Sessão pausada";document.querySelector("#start").textContent="Continuar";return;}document.querySelector("#start").textContent="Pausar";document.querySelector("#focus-status").textContent="Concentre-se numa tarefa de cada vez.";timer=setInterval(async()=>{seconds--;const el=document.querySelector("#clock");if(el)el.textContent=clock(seconds);if(seconds<=0){clearInterval(timer);timer=null;const n=Number(document.querySelector(".focus-presets .selected")?.dataset.min||25);data.focusMinutes+=n;data.focusSessions.push({date:new Date().toISOString(),minutes:n});seconds=1500;await save();notice("Sessão concluída","Bom trabalho. Faça uma pausa.");render();}},1000);});
   document.querySelector("#reset")?.addEventListener("click",()=>{clearInterval(timer);timer=null;seconds=1500;document.querySelector("#clock").textContent="25:00";document.querySelector("#start").textContent="Começar sessão";});
   document.querySelectorAll("[data-commit]").forEach(b=>b.addEventListener("click",async()=>{data.settings.commitment=Number(b.dataset.commit);await save();render();}));
   document.querySelector("#save-settings")?.addEventListener("click",async()=>{data.settings.wake=document.querySelector("#wake").value;data.settings.sleep=document.querySelector("#sleep").value;await save();notice("Horários guardados","A rotina base foi atualizada.");});
+  document.querySelector("#enable-notifications")?.addEventListener("click",async()=>{try{const granted=await requestReminderPermission();if(granted){await restoreTaskReminders();notice("Notificações ativadas","Os lembretes pendentes foram programados.");}else alert("A permissão de notificações não foi concedida nas definições do dispositivo.");}catch(err){alert("Não foi possível ativar notificações: "+err.message);}});
   document.querySelector("#export")?.addEventListener("click",()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="lifelock-dados.json";a.click();URL.revokeObjectURL(a.href);});
 }
 supabase.auth.getSession().then(async r=>{user=r.data.session?.user||null;if(user){await load();render();}else auth();});
