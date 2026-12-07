@@ -223,6 +223,104 @@ async function openAndroidSetting(method) {
   }
 }
 
+
+async function loadPartnerData() {
+  if (!user) return;
+  const email = String(user.email || "").toLowerCase();
+  const [owned, accepted, invited, pending, ownRequests] = await Promise.all([
+    supabase.from("lifelock_partner_links").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(1),
+    supabase.from("lifelock_partner_links").select("*").eq("partner_user_id", user.id).eq("status", "accepted").order("created_at", { ascending: false }),
+    supabase.from("lifelock_partner_links").select("*").eq("partner_email", email).eq("status", "pending"),
+    supabase.from("lifelock_unlock_requests").select("*").eq("partner_user_id", user.id).eq("status", "pending").order("created_at", { ascending: false }),
+    supabase.from("lifelock_unlock_requests").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(10)
+  ]);
+  ownedPartnerLink = owned.data?.[0] || null;
+  acceptedPartnerLinks = accepted.data || [];
+  partnerInvites = invited.data || [];
+  partnerPendingRequests = pending.data || [];
+  ownerUnlockRequests = ownRequests.data || [];
+}
+
+async function createPartnerInvite(emailValue) {
+  const email = String(emailValue || "").trim().toLowerCase();
+  if (!email || !email.includes("@")) return toast("E-mail inválido", "Introduza o e-mail do seu parceiro.");
+  if (email === String(user.email || "").toLowerCase()) return toast("E-mail diferente", "O parceiro precisa de utilizar outra conta.");
+  if (ownedPartnerLink?.status === "accepted") return toast("Parceiro já ligado", "Remova a ligação atual antes de criar outra.");
+  const inviteCode = crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
+  const { error } = await supabase.from("lifelock_partner_links").insert({
+    owner_user_id: user.id,
+    partner_email: email,
+    invite_code: inviteCode,
+    status: "pending"
+  });
+  if (error) return toast("Não foi possível criar o convite", error.message);
+  await loadPartnerData();
+  render();
+  toast("Convite criado", "Partilhe o código " + inviteCode + " com a pessoa convidada.");
+}
+
+async function acceptPartnerInvite(codeValue) {
+  const code = String(codeValue || "").trim().toUpperCase();
+  if (!code) return toast("Código em falta", "Introduza o código que recebeu.");
+  const { data: accepted, error } = await supabase.from("lifelock_partner_links")
+    .update({ partner_user_id: user.id, status: "accepted", accepted_at: new Date().toISOString() })
+    .eq("invite_code", code)
+    .eq("status", "pending")
+    .select()
+    .maybeSingle();
+  if (error || !accepted) return toast("Convite não aceite", error?.message || "Verifique o código e confirme que o convite foi enviado para o seu e-mail.");
+  await loadPartnerData();
+  render();
+  toast("Parceiro ligado", "A ligação de responsabilidade está ativa.");
+}
+
+async function requestPartnerApproval() {
+  if (!ownedPartnerLink || ownedPartnerLink.status !== "accepted" || !ownedPartnerLink.partner_user_id) {
+    return toast("Sem parceiro ativo", "Adicione primeiro um parceiro de responsabilidade.");
+  }
+  const { error } = await supabase.from("lifelock_unlock_requests").insert({
+    link_id: ownedPartnerLink.id,
+    owner_user_id: user.id,
+    partner_user_id: ownedPartnerLink.partner_user_id,
+    reason: "Pedido de alteração das regras de proteção"
+  });
+  if (error) return toast("Não foi possível enviar o pedido", error.message);
+  await loadPartnerData();
+  render();
+  toast("Pedido enviado", "O seu parceiro precisa de aprovar a alteração.");
+}
+
+async function respondToPartnerRequest(requestId, status) {
+  const { error } = await supabase.from("lifelock_unlock_requests")
+    .update({ status, resolved_at: new Date().toISOString() })
+    .eq("id", requestId)
+    .eq("status", "pending");
+  if (error) return toast("Não foi possível responder", error.message);
+  await loadPartnerData();
+  render();
+  toast(status === "approved" ? "Pedido aprovado" : "Pedido recusado", "A resposta foi sincronizada.");
+}
+
+function partnerSection() {
+  const ownerLink = ownedPartnerLink;
+  const activeApproval = ownerUnlockRequests.find(request =>
+    request.status === "approved" && request.resolved_at &&
+    Date.now() - new Date(request.resolved_at).getTime() < 10 * 60 * 1000
+  );
+  const latestOwnerRequest = ownerUnlockRequests[0];
+  return '<section class="panel partner-panel"><p class="eyebrow">RESPONSABILIDADE PARTILHADA</p><h3>Um parceiro para ajudar a manter o compromisso.</h3><p class="muted">Convide alguém de confiança. Essa pessoa poderá aprovar ou recusar pedidos de alteração das regras durante o modo rigoroso.</p>' +
+    (ownerLink ? '<div class="partner-link-card"><div><b>' + esc(ownerLink.partner_email) + '</b><small>' + (ownerLink.status === "accepted" ? "Parceiro ligado" : "Convite pendente") + '</small></div>' +
+      (ownerLink.status === "pending" ? '<div class="partner-code"><span>' + esc(ownerLink.invite_code) + '</span><button class="btn secondary" id="copy-partner-code">Copiar código</button></div>' : '<span class="status-pill on">LIGADO</span>') +
+      '<button class="text-button" id="remove-partner-link">Remover ligação</button></div>' :
+      '<form id="partner-invite-form" class="stack-form"><label>E-mail do parceiro<input name="partnerEmail" type="email" placeholder="pessoa@email.com" required></label><button class="btn primary">Criar convite</button></form>') +
+    (partnerInvites.length ? '<div class="partner-subsection"><b>Convites recebidos</b>' + partnerInvites.map(invite => '<div class="partner-link-card"><div><b>Convite de responsabilidade</b><small>Enviado por ' + esc(invite.partner_email) + '</small></div><button class="btn secondary" data-accept-invite="' + esc(invite.invite_code) + '">Aceitar</button></div>').join("") + '</div>' : '') +
+    '<div class="partner-subsection"><b>Tem um código de convite?</b><form id="partner-claim-form" class="inline-form"><input name="inviteCode" placeholder="Código de convite" maxlength="12" required><button class="btn secondary">Ligar conta</button></form></div>' +
+    (partnerPendingRequests.length ? '<div class="partner-subsection"><b>Pedidos à sua espera</b>' + partnerPendingRequests.map(request => '<div class="partner-request"><span><b>Pedido de alteração</b><small>' + new Date(request.created_at).toLocaleString("pt-PT") + '</small></span><div><button class="btn success" data-partner-approve="' + request.id + '">Aprovar</button><button class="btn danger" data-partner-deny="' + request.id + '">Recusar</button></div></div>').join("") + '</div>' : '') +
+    (latestOwnerRequest ? '<div class="partner-subsection"><b>Último pedido enviado</b><div class="partner-link-card"><span>' + esc(latestOwnerRequest.reason) + '</span><span class="status-pill ' + (latestOwnerRequest.status === "approved" ? "on" : "") + '">' + (latestOwnerRequest.status === "pending" ? "PENDENTE" : latestOwnerRequest.status === "approved" ? "APROVADO" : "RECUSADO") + '</span></div>' : '') +
+    (activeApproval ? '<div class="notice">O parceiro aprovou uma alteração. O modo rigoroso está temporariamente desbloqueado durante 10 minutos.</div>' : '') +
+    '<p class="tiny muted">A aprovação é sincronizada online. A ligação não impede que alguém desligue permissões diretamente nas definições do Android ou desinstale a aplicação.</p></section>';
+}
+
 async function requestReminderPermission() {
   if (isNative) {
     const permission = await LocalNotifications.requestPermissions();
@@ -311,6 +409,7 @@ function auth() {
       await load();
       authMessage = "";
       await refreshNativeStatus();
+      await loadPartnerData();
       render();
     } catch (error) {
       authMessage = error.message || "Não foi possível autenticar.";
@@ -425,6 +524,7 @@ function layout(content) {
 
   document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => {
     tab = button.dataset.tab;
+    if (tab === "settings" || tab === "protection") await loadPartnerData();
     render();
   }));
   document.querySelector("#logout").addEventListener("click", async () => {
@@ -466,7 +566,8 @@ function home() {
 function protectionPage() {
   const p = data.protection;
   const days = p.schedule.days || [];
-  const strictLocked = !!p.strictMode && !!p.schedule.enabled && isWithinWindow(p.schedule.start, p.schedule.end);
+  const partnerApproved = ownerUnlockRequests.some(request => request.status === "approved" && request.resolved_at && Date.now() - new Date(request.resolved_at).getTime() < 10 * 60 * 1000);
+  const strictLocked = !!p.strictMode && !!p.schedule.enabled && isWithinWindow(p.schedule.start, p.schedule.end) && !partnerApproved;
   const nativeReady = isNative;
   const adultReady = !!nativeStatus.vpnRunning;
   const accessReady = !!nativeStatus.accessibilityEnabled;
@@ -493,7 +594,7 @@ function protectionPage() {
     '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover">×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
     '<div class="emergency-note"><b>Exceções essenciais protegidas</b><small>Chamadas telefónicas, SMS e aplicações de emergência permanecem permitidas pelo bloqueador de aplicações.</small></div></section>' +
     (!nativeReady ? '<div class="notice">Está na versão web. O bloqueio de aplicações e a VPN de filtragem só funcionam no APK Android.</div>' : '') +
-    (strictLocked ? '<div class="notice">Modo rigoroso ativo: as regras não podem ser alteradas dentro do LIFELOCK até terminar este horário.</div>' : '') +
+    (strictLocked ? '<div class="notice">Modo rigoroso ativo: as regras não podem ser alteradas dentro do LIFELOCK até terminar este horário.</div>' + (ownedPartnerLink?.status === "accepted" ? '<button class="btn secondary" id="request-partner-approval">Pedir aprovação ao parceiro</button>' : '') : '') +
     '<div class="notice subtle-notice">O LIFELOCK não consegue impedir absolutamente a desinstalação num Android pessoal comum. Para bloqueio administrativo resistente à remoção é necessário configurar o dispositivo como dispositivo gerido, com autorização própria.</div>';
 }
 
@@ -534,7 +635,7 @@ function progress() {
 function settingsPage() {
   return '<section class="page-intro"><p class="eyebrow">A SUA CONTA E AS SUAS REGRAS</p><h1>Definições.</h1><p>Altere a sua rotina, notificações e dados da conta.</p></section>' +
     '<section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake-time" type="time" value="' + esc(data.settings.wake) + '"></label><label>Hora de dormir<input id="sleep-time" type="time" value="' + esc(data.settings.sleep) + '"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section>' +
-    '<section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Receba avisos nos horários que definiu para as suas tarefas.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section>' +
+    '<section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Receba avisos nos horários que definiu para as suas tarefas.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section>' + partnerSection() +
     '<section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sua conta sincroniza os seus hábitos e definições com o Supabase. Não guardamos palavras-passe no LIFELOCK.</p><button class="btn secondary" id="export-data">Exportar os meus dados</button></section>' +
     '<section class="panel"><p class="eyebrow">SOBRE A PROTEÇÃO</p><h3>Limites importantes</h3><p class="muted">O filtro DNS bloqueia domínios adultos conhecidos, mas não classifica todos os vídeos ou imagens dentro de redes sociais. O bloqueio de aplicações depende da permissão de acessibilidade e pode ser desativado nas definições do Android. A remoção total exige gestão do dispositivo.</p></section>';
 }
@@ -659,6 +760,15 @@ function bind() {
     toast("Horários guardados", "A sua rotina base foi atualizada.");
   });
 
+  document.querySelector("#partner-invite-form")?.addEventListener("submit", async event => { event.preventDefault(); await createPartnerInvite(new FormData(event.currentTarget).get("partnerEmail")); });
+  document.querySelector("#partner-claim-form")?.addEventListener("submit", async event => { event.preventDefault(); await acceptPartnerInvite(new FormData(event.currentTarget).get("inviteCode")); });
+  document.querySelector("#copy-partner-code")?.addEventListener("click", () => { if (ownedPartnerLink?.invite_code) navigator.clipboard?.writeText(ownedPartnerLink.invite_code).then(() => toast("Código copiado", "Envie-o ao seu parceiro.")); });
+  document.querySelector("#remove-partner-link")?.addEventListener("click", async () => { if (!ownedPartnerLink) return; const { error } = await supabase.from("lifelock_partner_links").delete().eq("id", ownedPartnerLink.id); if (error) return toast("Não foi possível remover", error.message); await loadPartnerData(); render(); });
+  document.querySelectorAll("[data-accept-invite]").forEach(button => button.addEventListener("click", () => acceptPartnerInvite(button.dataset.acceptInvite)));
+  document.querySelectorAll("[data-partner-approve]").forEach(button => button.addEventListener("click", () => respondToPartnerRequest(button.dataset.partnerApprove, "approved")));
+  document.querySelectorAll("[data-partner-deny]").forEach(button => button.addEventListener("click", () => respondToPartnerRequest(button.dataset.partnerDeny, "denied")));
+  document.querySelector("#request-partner-approval")?.addEventListener("click", requestPartnerApproval);
+
   document.querySelector("#enable-notifications")?.addEventListener("click", async () => {
     try {
       const granted = await requestReminderPermission();
@@ -749,6 +859,7 @@ supabase.auth.getSession().then(async result => {
   if (user) {
     await load();
     await refreshNativeStatus();
+    await loadPartnerData();
     render();
   } else auth();
 });
@@ -757,6 +868,7 @@ supabase.auth.onAuthStateChange(async (event, session) => {
     user = session.user;
     await load();
     await refreshNativeStatus();
+    await loadPartnerData();
     render();
   }
   if (event === "SIGNED_OUT") {
