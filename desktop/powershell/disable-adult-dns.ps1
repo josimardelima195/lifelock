@@ -7,11 +7,15 @@ $hostsBackup = Join-Path $root "hosts-backup.txt"
 if (Test-Path $backup) {
     $saved = Get-Content -Path $backup -Raw | ConvertFrom-Json
     foreach ($item in @($saved)) {
-        $addresses = @($item.ServerAddresses | Where-Object { $_ })
-        if ($addresses.Count -gt 0) {
-            Set-DnsClientServerAddress -InterfaceIndex ([int]$item.InterfaceIndex) -ServerAddresses $addresses
-        } else {
+        if ([string]$item.Dhcp -eq "Enabled") {
             Set-DnsClientServerAddress -InterfaceIndex ([int]$item.InterfaceIndex) -ResetServerAddresses
+        } else {
+            $addresses = @($item.ServerAddresses | Where-Object { $_ })
+            if ($addresses.Count -gt 0) {
+                Set-DnsClientServerAddress -InterfaceIndex ([int]$item.InterfaceIndex) -ServerAddresses $addresses
+            } else {
+                Set-DnsClientServerAddress -InterfaceIndex ([int]$item.InterfaceIndex) -ResetServerAddresses
+            }
         }
     }
     Remove-Item -Path $backup -Force
