@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, powerMonitor } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
@@ -87,6 +87,17 @@ function dnsIsSet() {
   } catch (_) { return false; }
 }
 
+function localDate() {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+
+function wakeTimeReached(settings) {
+  const parts = String(settings.wakeTime || "06:30").split(":").map(Number);
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes() >= (parts[0] || 0) * 60 + (parts[1] || 0);
+}
+
 function processNames(settings) {
   return (settings.blockedPackages || [])
     .map(value => String(value).toLowerCase().replace(/[^a-z0-9_.-]/g, "").replace(/\.exe$/, ""))
@@ -165,6 +176,13 @@ ipcMain.handle("windows:stopAdultFilter", () => {
 });
 ipcMain.handle("windows:openUsageAccessSettings", () => ({ message: "O Windows não requer a permissão Android de Usage Access." }));
 ipcMain.handle("windows:openAccessibilitySettings", () => ({ message: "O bloqueio Windows usa monitorização de processos e não o serviço Android de acessibilidade." }));
+ipcMain.handle("windows:completeWakeCheckin", (_, method) => {
+  const settings = readSettings();
+  settings.wakeCheckinDate = localDate();
+  settings.wakeCheckinMethod = String(method || "self");
+  writeSettings(settings);
+  return { completed: true };
+});
 ipcMain.handle("windows:openBatterySettings", async () => {
   await shell.openExternal("ms-settings:powersleep");
   return { opened: true };
@@ -216,6 +234,19 @@ app.whenReady().then(() => {
   app.setLoginItemSettings({ openAtLogin: true, args: ["--hidden"] });
   enforceTimer = setInterval(enforceBlockedApps, 5000);
   enforceBlockedApps();
+  powerMonitor.on("unlock-screen", () => {
+    const settings = readSettings();
+    if (!settings.wakeCheckinEnabled || !wakeTimeReached(settings) || settings.wakeCheckinDate === localDate()) return;
+    if (mainWindow) {
+      mainWindow.show();
+      mainWindow.focus();
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("wake-checkin-required", { photoRequired: !!settings.wakePhotoRequired });
+        }
+      }, 700);
+    }
+  });
 });
 
 app.on("before-quit", () => {
