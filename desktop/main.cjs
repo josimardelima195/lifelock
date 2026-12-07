@@ -207,6 +207,7 @@ function createWindow() {
     }
   });
   mainWindow.loadFile(distIndex);
+  mainWindow.webContents.on("did-finish-load", triggerWakeCheckinIfNeeded);
   mainWindow.on("close", event => {
     if (!forceQuit) {
       event.preventDefault();
@@ -233,6 +234,16 @@ function createTray() {
   tray.on("double-click", () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } });
 }
 
+function triggerWakeCheckinIfNeeded() {
+  const settings = readSettings();
+  if (!settings.wakeCheckinEnabled || !wakeTimeReached(settings) || settings.wakeCheckinDate === localDate()) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.send("wake-checkin-required", { photoRequired: !!settings.wakePhotoRequired });
+  }
+}
+
 app.whenReady().then(() => {
   createWindow();
   createTray();
@@ -240,17 +251,7 @@ app.whenReady().then(() => {
   enforceTimer = setInterval(enforceBlockedApps, 5000);
   enforceBlockedApps();
   powerMonitor.on("unlock-screen", () => {
-    const settings = readSettings();
-    if (!settings.wakeCheckinEnabled || !wakeTimeReached(settings) || settings.wakeCheckinDate === localDate()) return;
-    if (mainWindow) {
-      mainWindow.show();
-      mainWindow.focus();
-      setTimeout(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send("wake-checkin-required", { photoRequired: !!settings.wakePhotoRequired });
-        }
-      }, 700);
-    }
+    setTimeout(triggerWakeCheckinIfNeeded, 700);
   });
 });
 
