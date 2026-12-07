@@ -26,6 +26,16 @@ fs.mkdirSync(valuesDir, { recursive: true });
 fs.copyFileSync(path.join(root, "native", "android", "lifelock_accessibility_service.xml"), path.join(xmlDir, "lifelock_accessibility_service.xml"));
 fs.copyFileSync(path.join(root, "native", "android", "lifelock_strings.xml"), path.join(valuesDir, "lifelock_strings.xml"));
 
+const settingsGradlePath = path.join(android, "settings.gradle");
+if (fs.existsSync(settingsGradlePath)) {
+  let gradleSettings = fs.readFileSync(settingsGradlePath, "utf8");
+  const mirror = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }';
+  if (!gradleSettings.includes("maven-central.storage-download.googleapis.com")) {
+    gradleSettings = gradleSettings.replace(/repositories\s*\{/g, match => match + "\n        " + mirror);
+    fs.writeFileSync(settingsGradlePath, gradleSettings);
+  }
+}
+
 const manifestPath = path.join(app, "AndroidManifest.xml");
 let manifest = fs.readFileSync(manifestPath, "utf8");
 const permissions = [
