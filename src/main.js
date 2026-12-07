@@ -466,6 +466,7 @@ function home() {
 function protectionPage() {
   const p = data.protection;
   const days = p.schedule.days || [];
+  const strictLocked = !!p.strictMode && !!p.schedule.enabled && isWithinWindow(p.schedule.start, p.schedule.end);
   const nativeReady = isNative;
   const adultReady = !!nativeStatus.vpnRunning;
   const accessReady = !!nativeStatus.accessibilityEnabled;
@@ -475,22 +476,24 @@ function protectionPage() {
     '<div class="content-grid protection-grid">' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">CONTEÚDO ADULTO</p><h3>Filtro de sites adultos</h3></div><span class="status-dot ' + (adultReady ? "on" : "") + '"></span></div>' +
     '<p class="muted">Usa uma VPN local de DNS e o serviço de filtragem familiar da Cloudflare para bloquear domínios adultos conhecidos. Não lê fotografias, vídeos ou mensagens.</p>' +
-    '<div class="permission-row compact"><div class="permission-copy"><b>' + (adultReady ? "Filtro DNS em execução" : "Filtro DNS desligado") + '</b><small>' + (adultReady ? "O Android mantém a VPN ativa." : "É necessária autorização VPN do Android.") + '</small></div><button class="btn ' + (adultReady ? "danger" : "primary") + '" id="toggle-adult">' + (adultReady ? "Desativar" : "Ativar filtro") + '</button></div>' +
+    '<div class="permission-row compact"><div class="permission-copy"><b>' + (adultReady ? "Filtro DNS em execução" : "Filtro DNS desligado") + '</b><small>' + (adultReady ? "O Android mantém a VPN ativa." : "É necessária autorização VPN do Android.") + '</small></div><button class="btn ' + (adultReady ? "danger" : "primary") + '" id="toggle-adult" ' + (strictLocked ? "disabled" : "") + '>' + (adultReady ? "Desativar" : "Ativar filtro") + '</button></div>' +
     '<p class="tiny muted">Limitação: aplicações com DNS privado próprio, VPN externa ou DoH podem contornar a filtragem. Nenhum filtro DNS garante deteção de todo o conteúdo adulto dentro de plataformas mistas.</p></section>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">APLICAÇÕES</p><h3>Bloqueio por horário</h3></div><span class="status-dot ' + (accessReady ? "on" : "") + '"></span></div>' +
     '<p class="muted">Escolha as aplicações que deseja bloquear. O serviço de acessibilidade identifica quando uma delas é aberta durante o período definido.</p>' +
-    '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.") + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + '><i></i></label>' +
+    '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.") + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
     '<div class="button-row"><button class="btn secondary" id="load-apps">Escolher aplicações</button><button class="btn secondary" id="setup-accessibility">' + (accessReady ? "Ver permissão" : "Ativar acessibilidade") + '</button></div>' +
     '<div id="installed-apps" class="installed-apps">' + (installedApps.length ? renderInstalledApps() : '<p class="tiny muted">Carregue a lista para selecionar Instagram, TikTok, jogos e outras aplicações.</p>') + '</div></section></div>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">HORÁRIOS E DISCIPLINA</p><h3>Quando bloquear?</h3></div><span class="time-chip">' + esc(p.schedule.start) + ' – ' + esc(p.schedule.end) + '</span></div>' +
-    '<div class="field-grid"><label>Início do bloqueio<input id="schedule-start" type="time" value="' + esc(p.schedule.start) + '"></label><label>Fim do bloqueio<input id="schedule-end" type="time" value="' + esc(p.schedule.end) + '"></label></div>' +
-    '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" class="schedule-day" value="' + day.id + '" ' + (days.includes(day.id) ? "checked" : "") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
-    '<label class="switch-row"><span><b>Modo rigoroso</b><small>Mantém as regras ativas durante o horário escolhido e oculta alterações rápidas no painel.</small></span><input id="strict-toggle" type="checkbox" ' + (p.strictMode ? "checked" : "") + '><i></i></label>' +
-    '<div class="button-row"><button class="btn primary" id="save-protection">Guardar regras</button><button class="btn secondary" id="setup-usage">' + (usageReady ? "Acesso de utilização ativo" : "Ativar estatísticas de uso") + '</button><button class="btn secondary" id="setup-battery">Otimizar funcionamento</button></div></section>' +
+    '<label class="switch-row"><span><b>Ativar horário de bloqueio</b><small>Quando desligado, o bloqueador de aplicações fica inativo.</small></span><input id="schedule-enabled" type="checkbox" ' + (p.schedule.enabled ? "checked" : "") + '><i></i></label>' +
+    '<div class="field-grid"><label>Início do bloqueio<input id="schedule-start" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.start) + '"></label><label>Fim do bloqueio<input id="schedule-end" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.end) + '"></label></div>' +
+    '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" class="schedule-day" ' + (strictLocked ? "disabled" : "") + ' value="' + day.id + '" ' + (days.includes(day.id) ? "checked" : "") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
+    '<label class="switch-row"><span><b>Modo rigoroso</b><small>Durante o horário, impede alterações às regras dentro do LIFELOCK.</small></span><input id="strict-toggle" type="checkbox" ' + (p.strictMode ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
+    '<div class="button-row"><button class="btn primary" id="save-protection" ' + (strictLocked ? "disabled" : "") + '>Guardar regras</button><button class="btn secondary" id="setup-usage">' + (usageReady ? "Acesso de utilização ativo" : "Ativar estatísticas de uso") + '</button><button class="btn secondary" id="setup-battery">Otimizar funcionamento</button></div></section>' +
     '<section class="panel"><p class="eyebrow">EXCEÇÕES E LISTA PERSONALIZADA</p><h3>Sites que deseja bloquear</h3><form id="domain-form" class="inline-form"><input name="domain" placeholder="Ex.: exemplo.com" required><button class="btn secondary">Adicionar</button></form>' +
     '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover">×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
     '<div class="emergency-note"><b>Exceções essenciais protegidas</b><small>Chamadas telefónicas, SMS e aplicações de emergência permanecem permitidas pelo bloqueador de aplicações.</small></div></section>' +
     (!nativeReady ? '<div class="notice">Está na versão web. O bloqueio de aplicações e a VPN de filtragem só funcionam no APK Android.</div>' : '') +
+    (strictLocked ? '<div class="notice">Modo rigoroso ativo: as regras não podem ser alteradas dentro do LIFELOCK até terminar este horário.</div>' : '') +
     '<div class="notice subtle-notice">O LIFELOCK não consegue impedir absolutamente a desinstalação num Android pessoal comum. Para bloqueio administrativo resistente à remoção é necessário configurar o dispositivo como dispositivo gerido, com autorização própria.</div>';
 }
 
@@ -705,6 +708,7 @@ function bind() {
   });
 
   document.querySelector("#save-protection")?.addEventListener("click", async () => {
+    data.protection.schedule.enabled = document.querySelector("#schedule-enabled").checked;
     data.protection.schedule.start = document.querySelector("#schedule-start").value || "22:00";
     data.protection.schedule.end = document.querySelector("#schedule-end").value || "06:30";
     data.protection.schedule.days = [...document.querySelectorAll(".schedule-day:checked")].map(input => Number(input.value));
