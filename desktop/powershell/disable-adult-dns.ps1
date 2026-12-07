@@ -1,6 +1,8 @@
 $ErrorActionPreference = "Stop"
 $root = Join-Path $env:APPDATA "LIFELOCK"
 $backup = Join-Path $root "dns-backup.json"
+$hostsPath = Join-Path $env:SystemRoot "System32\drivers\etc\hosts"
+$hostsBackup = Join-Path $root "hosts-backup.txt"
 
 if (Test-Path $backup) {
     $saved = Get-Content -Path $backup -Raw | ConvertFrom-Json
@@ -18,3 +20,10 @@ if (Test-Path $backup) {
         Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ResetServerAddresses
     }
 }
+
+if (Test-Path $hostsPath) {
+    $currentHosts = Get-Content -Path $hostsPath -Raw
+    $currentHosts = [regex]::Replace($currentHosts, '(?ms)\r?\n?# BEGIN LIFELOCK.*?# END LIFELOCK\r?\n?', [Environment]::NewLine)
+    Set-Content -Path $hostsPath -Value $currentHosts -Encoding ASCII
+}
+if (Test-Path $hostsBackup) { Remove-Item -Path $hostsBackup -Force }
