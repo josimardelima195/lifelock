@@ -22,6 +22,17 @@ public class AppGuardAccessibilityService extends AccessibilityService {
         if (packageName.equals(getPackageName())) return;
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (isEmergencyPackage(packageName)) return;
+        if (isWakeCheckinRequired(prefs)) {
+            long now = System.currentTimeMillis();
+            if (now - lastLaunchAt >= 900) {
+                lastLaunchAt = now;
+                Intent checkin = new Intent(this, WakeCheckinActivity.class);
+                checkin.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                try { startActivity(checkin); } catch (Exception ignored) { }
+            }
+            return;
+        }
         if (!prefs.getBoolean("appBlockingEnabled", true)) return;
         if (!isScheduleActive(prefs)) return;
         if (isAllowed(packageName, prefs)) return;
@@ -41,17 +52,30 @@ public class AppGuardAccessibilityService extends AccessibilityService {
         return contains(prefs.getString("blockedPackages", "[]"), packageName);
     }
 
-    private boolean isAllowed(String packageName, SharedPreferences prefs) {
-        if (packageName.equals("com.android.phone") ||
+    private boolean isEmergencyPackage(String packageName) {
+        return packageName.equals("com.android.phone") ||
             packageName.equals("com.android.server.telecom") ||
             packageName.equals("com.android.dialer") ||
             packageName.equals("com.google.android.dialer") ||
             packageName.equals("com.android.contacts") ||
             packageName.equals("com.android.mms") ||
             packageName.equals("com.google.android.apps.messaging") ||
-            packageName.equals("com.android.emergency") ||
-            packageName.equals("com.google.android.deskclock")) return true;
-        return contains(prefs.getString("allowedPackages", "[]"), packageName);
+            packageName.equals("com.android.emergency");
+    }
+
+    private boolean isAllowed(String packageName, SharedPreferences prefs) {
+        return isEmergencyPackage(packageName) || contains(prefs.getString("allowedPackages", "[]"), packageName);
+    }
+
+    private boolean isWakeCheckinRequired(SharedPreferences prefs) {
+        if (!prefs.getBoolean("wakeCheckinEnabled", false)) return false;
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        if (today.equals(prefs.getString("wakeCheckinDate", ""))) return false;
+        String wake = prefs.getString("wakeTime", "06:30");
+        int wakeMinutes = toMinutes(wake, 6 * 60 + 30);
+        Calendar now = Calendar.getInstance();
+        int current = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        return current >= wakeMinutes;
     }
 
     private boolean contains(String json, String value) {
