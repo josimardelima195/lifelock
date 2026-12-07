@@ -125,6 +125,42 @@ const toast = (title, message) => {
   toastTimer = setTimeout(() => el.classList.remove("visible"), 3400);
 };
 
+
+async function completeWindowsWakeCheckin(method) {
+  try {
+    await window.lifelockWindows.completeWakeCheckin(method);
+    document.querySelector("#wake-checkin-modal")?.classList.remove("visible");
+    toast("Check-in concluído", "O seu dia começa com intenção.");
+  } catch (error) {
+    toast("Não foi possível concluir", error.message || "Tente novamente.");
+  }
+}
+
+function showWindowsWakeCheckin(payload = {}) {
+  let modal = document.querySelector("#wake-checkin-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "wake-checkin-modal";
+    modal.className = "wake-modal";
+    modal.innerHTML = '<div class="wake-modal-card">' + mascot("medium") +
+      '<p class="eyebrow">PRIMEIRO, CUIDE DE SI</p><h2>Bom dia. Já está de pé?</h2>' +
+      '<p class="muted">Antes de começar a navegar, confirme que já se levantou ou tire uma fotografia do seu primeiro compromisso do dia.</p>' +
+      '<button class="btn primary full" id="wake-photo-button">Tirar / escolher fotografia</button>' +
+      '<input id="wake-photo-file" type="file" accept="image/*" capture="environment" hidden>' +
+      '<button class="btn secondary full" id="wake-self-button">Já me levantei</button>' +
+      '<small class="tiny muted">A fotografia fica no seu dispositivo; o LIFELOCK não a envia nem verifica o seu conteúdo.</small></div>';
+    document.body.appendChild(modal);
+    document.querySelector("#wake-photo-button").addEventListener("click", () => document.querySelector("#wake-photo-file").click());
+    document.querySelector("#wake-photo-file").addEventListener("change", async event => {
+      if (event.target.files && event.target.files.length) await completeWindowsWakeCheckin("photo");
+    });
+    document.querySelector("#wake-self-button").addEventListener("click", () => completeWindowsWakeCheckin("self"));
+  }
+  const selfButton = document.querySelector("#wake-self-button");
+  if (selfButton) selfButton.hidden = !!payload.photoRequired;
+  modal.classList.add("visible");
+}
+
 async function save() {
   localStorage.setItem("lifelock-data", JSON.stringify(data));
   if (!user) return;
@@ -930,6 +966,8 @@ supabase.auth.onAuthStateChange(async (event, session) => {
     auth();
   }
 });
+if (isWindows && window.lifelockWindows?.onWakeCheckin) window.lifelockWindows.onWakeCheckin(showWindowsWakeCheckin);
+
 window.addEventListener("focus", async () => {
   if (user && isNative) await refreshNativeStatus();
   if (user && (tab === "protection" || tab === "settings")) await loadPartnerData();
