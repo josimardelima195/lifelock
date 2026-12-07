@@ -74,7 +74,7 @@ public class AdultDnsVpnService extends VpnService {
             Builder builder = new Builder()
                 .setSession("LIFELOCK — filtro adulto")
                 .setMtu(1500)
-                .addAddress("10.77.77.1", 32)
+                .addAddress("10.77.77.1", 24)
                 .addDnsServer("10.77.77.2")
                 .addRoute("10.77.77.2", 32)
                 .addRoute("1.1.1.1", 32)
