@@ -457,7 +457,7 @@ function renderOnboarding() {
       '<label>Hora de dormir<input name="sleep" type="time" value="' + esc(data.settings.sleep) + '"></label>' +
       '<label>Início do período de foco<input name="start" type="time" value="' + esc(data.protection.schedule.start) + '"></label>' +
       '<label>Fim do período de foco<input name="end" type="time" value="' + esc(data.protection.schedule.end) + '"></label></div>' +
-      '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" name="day" value="' + day.id + '" ' + (data.protection.schedule.days.includes(day.id) ? "checked" : "checked") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
+      '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" name="day" value="' + day.id + '" ' + (data.protection.schedule.days.includes(day.id) ? "checked" : "") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
       '<label class="switch-row"><span><b>Modo rigoroso</b><small>Evita alterações às regras durante o período definido</small></span><input type="checkbox" name="strict" ' + (data.protection.strictMode ? "checked" : "") + '><i></i></label>' +
       '<label class="switch-row"><span><b>Check-in no primeiro desbloqueio</b><small>Depois da hora de acordar, confirme que já se levantou.</small></span><input type="checkbox" name="wakeCheckin" ' + (data.protection.wakeCheckinEnabled ? "checked" : "") + '><i></i></label>' +
       '<label class="switch-row"><span><b>Exigir fotografia</b><small>Peça uma fotografia de comprovação em vez de confirmação manual.</small></span><input type="checkbox" name="wakePhotoRequired" ' + (data.protection.wakePhotoRequired ? "checked" : "") + '><i></i></label>';
@@ -467,6 +467,7 @@ function renderOnboarding() {
         permissionRow("Filtro de conteúdo adulto", "VPN local para filtrar domínios adultos conhecidos.", "VPN", nativeStatus.vpnRunning) +
         permissionRow("Bloqueio de aplicações", "Serviço de acessibilidade para detetar a aplicação aberta.", "ACCESS", nativeStatus.accessibilityEnabled) +
         permissionRow("Estatísticas de utilização", "Acesso de utilização para calcular tempo por aplicação.", "USAGE", nativeStatus.usageAccess) +
+        permissionRow("Lembretes", "Notificações para os horários das suas atividades.", "NOTIFY", false) +
       '</div>' : '<div class="notice">Está a utilizar a versão web. Para bloquear aplicações e sites no dispositivo, instale o APK Android e conclua estas permissões no telemóvel.</div>');
   }
 
@@ -514,6 +515,7 @@ function renderOnboarding() {
     if (!data.habits.length) data.habits = data.goals.slice(0, 5).map(title => ({ id: crypto.randomUUID(), title, doneDates: [] }));
     await syncNativeRules();
     await save();
+    if (isNative) { const notificationPermission = await LocalNotifications.checkPermissions(); if (notificationPermission.display === "granted") await restoreTaskReminders(); }
     await refreshNativeStatus();
     tab = "home";
     render();
@@ -524,11 +526,12 @@ function renderOnboarding() {
     document.querySelector("#grant-vpn")?.addEventListener("click", requestVpnAndStart);
     document.querySelector("#grant-accessibility")?.addEventListener("click", () => openAndroidSetting("openAccessibilitySettings"));
     document.querySelector("#grant-usage")?.addEventListener("click", () => openAndroidSetting("openUsageAccessSettings"));
+    document.querySelector("#grant-notifications")?.addEventListener("click", async () => { const granted = await requestReminderPermission(); toast(granted ? "Lembretes ativados" : "Permissão não concedida", granted ? "Os lembretes podem ser programados." : "Ative as notificações nas definições do dispositivo."); });
   }
 }
 
 function permissionRow(title, description, kind, granted) {
-  const id = kind === "VPN" ? "grant-vpn" : kind === "ACCESS" ? "grant-accessibility" : "grant-usage";
+  const id = kind === "VPN" ? "grant-vpn" : kind === "ACCESS" ? "grant-accessibility" : kind === "USAGE" ? "grant-usage" : "grant-notifications";
   return '<div class="permission-row"><div class="permission-icon">' + (granted ? "✓" : "•") + '</div><div class="permission-copy"><b>' + title + '</b><small>' + description + '</small></div><button class="btn ' + (granted ? "success" : "secondary") + '" id="' + id + '">' + (granted ? "Ativo" : "Configurar") + '</button></div>';
 }
 
@@ -781,6 +784,7 @@ function bind() {
   document.querySelector("#save-settings")?.addEventListener("click", async () => {
     data.settings.wake = document.querySelector("#wake-time").value;
     data.settings.sleep = document.querySelector("#sleep-time").value;
+    await syncNativeRules();
     await save();
     toast("Horários guardados", "A sua rotina base foi atualizada.");
   });
