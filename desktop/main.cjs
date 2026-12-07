@@ -70,9 +70,11 @@ function runPowerShell(script) {
 }
 
 function runElevatedScript(fileName) {
-  const scriptPath = path.join(powershellDir, fileName).replace(/'/g, "''");
-  const command = "$p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File','" +
-    scriptPath + "'); if ($p.ExitCode -ne 0) { exit $p.ExitCode }";
+  const scriptPath = path.join(powershellDir, fileName);
+  const script = fs.readFileSync(scriptPath, "utf8");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  const command = "$p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile -ExecutionPolicy Bypass -EncodedCommand " +
+    encoded + "'; if ($p.ExitCode -ne 0) { exit $p.ExitCode }";
   execFileSync("powershell.exe", ["-NoProfile", "-Command", command], {
     encoding: "utf8", windowsHide: false, timeout: 120000, stdio: ["ignore", "pipe", "pipe"]
   });
