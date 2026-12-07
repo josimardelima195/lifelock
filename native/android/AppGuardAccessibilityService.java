@@ -65,7 +65,7 @@ public class AppGuardAccessibilityService extends AccessibilityService {
     }
 
     private boolean isScheduleActive(SharedPreferences prefs) {
-        if (!prefs.getBoolean("scheduleEnabled", true)) return true;
+        if (!prefs.getBoolean("scheduleEnabled", true)) return false;
         String start = prefs.getString("scheduleStart", "22:00");
         String end = prefs.getString("scheduleEnd", "06:30");
         int startMinutes = toMinutes(start, 22 * 60);
