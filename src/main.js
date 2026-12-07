@@ -8,9 +8,11 @@ const supabase = createClient(
   "https://qbmifwyajssefdzxxkwo.supabase.co",
   "sb_publishable_k46qXvvRWFltwEBX39W6qg_7s62sGC-"
 );
-const NativeProtection = registerPlugin("LifelockProtection");
+const isAndroid = Capacitor.isNativePlatform();
+const isWindows = !!window.lifelockWindows;
+const isNative = isAndroid || isWindows;
+const NativeProtection = isAndroid ? registerPlugin("LifelockProtection") : (window.lifelockWindows || {});
 const app = document.querySelector("#app");
-const isNative = Capacitor.isNativePlatform();
 const fresh = () => ({
   onboarding: null,
   goals: [],
@@ -202,7 +204,7 @@ async function syncNativeRules() {
 }
 
 async function requestVpnAndStart() {
-  if (!isNative) return toast("Disponível no Android", "Instale o APK LIFELOCK para ativar o filtro no dispositivo.");
+  if (!isNative) return toast("Bloqueio nativo", "Instale o LIFELOCK Android ou a aplicação LIFELOCK para Windows para ativar a proteção.");
   try {
     const permission = await NativeProtection.requestVpnPermission();
     if (!permission.granted) return toast("Permissão não concedida", "O filtro DNS não foi ativado.");
@@ -216,6 +218,16 @@ async function requestVpnAndStart() {
   } catch (error) {
     toast("Falha ao iniciar o filtro", error.message || "Tente novamente.");
   }
+}
+
+async function enableWindowsAppBlocking() {
+  if (!isWindows) return;
+  data.protection.appBlockingEnabled = true;
+  await syncNativeRules();
+  await save();
+  await refreshNativeStatus();
+  render();
+  toast("Bloqueio Windows ativado", "Escolha as aplicações que deseja fechar durante os horários definidos.");
 }
 
 async function stopAdultFilter() {
@@ -232,10 +244,10 @@ async function stopAdultFilter() {
 }
 
 async function openAndroidSetting(method) {
-  if (!isNative) return toast("Disponível no Android", "Esta permissão só existe na aplicação Android.");
+  if (!isNative) return toast("Disponível no dispositivo", "Instale a aplicação LIFELOCK para ativar esta proteção.");
   try {
-    await NativeProtection[method]();
-    toast("Definições do Android", "Ative a permissão solicitada e depois volte ao LIFELOCK.");
+    const result = await NativeProtection[method]();
+    toast(isWindows ? "Configuração do Windows" : "Definições do Android", result?.message || "Conclua a configuração e depois volte ao LIFELOCK.");
   } catch (error) {
     toast("Não foi possível abrir as definições", error.message || "Tente novamente.");
   }
@@ -341,7 +353,7 @@ function partnerSection() {
 }
 
 async function requestReminderPermission() {
-  if (isNative) {
+  if (isAndroid) {
     const permission = await LocalNotifications.requestPermissions();
     return permission.display === "granted";
   }
@@ -355,7 +367,7 @@ async function scheduleTaskReminder(task) {
   const at = new Date();
   at.setHours(hours, minutes, 0, 0);
   if (at <= new Date()) return;
-  if (isNative) {
+  if (isAndroid) {
     const permission = await LocalNotifications.checkPermissions();
     if (permission.display !== "granted") return;
     const pending = await LocalNotifications.getPending();
@@ -463,12 +475,16 @@ function renderOnboarding() {
       '<label class="switch-row"><span><b>Exigir fotografia</b><small>Peça uma fotografia de comprovação em vez de confirmação manual.</small></span><input type="checkbox" name="wakePhotoRequired" ' + (data.protection.wakePhotoRequired ? "checked" : "") + '><i></i></label>';
   } else {
     body = '<div class="onboard-visual">' + mascot("medium") + '<div><p class="eyebrow">PASSO 3 DE 3</p><h1>Ative a proteção<br><em>no dispositivo.</em></h1><p class="muted">O Android pede autorização explícita para filtrar DNS e identificar aplicações bloqueadas. Ative apenas o que deseja utilizar.</p></div></div>' +
-      (isNative ? '<div class="permission-list">' +
+      (isAndroid ? '<div class="permission-list">' +
         permissionRow("Filtro de conteúdo adulto", "VPN local para filtrar domínios adultos conhecidos.", "VPN", nativeStatus.vpnRunning) +
         permissionRow("Bloqueio de aplicações", "Serviço de acessibilidade para detetar a aplicação aberta.", "ACCESS", nativeStatus.accessibilityEnabled) +
         permissionRow("Estatísticas de utilização", "Acesso de utilização para calcular tempo por aplicação.", "USAGE", nativeStatus.usageAccess) +
         permissionRow("Lembretes", "Notificações para os horários das suas atividades.", "NOTIFY", false) +
-      '</div>' : '<div class="notice">Está a utilizar a versão web. Para bloquear aplicações e sites no dispositivo, instale o APK Android e conclua estas permissões no telemóvel.</div>');
+      '</div>' : isWindows ? '<div class="permission-list">' +
+        permissionRow("Filtro DNS familiar", "Altera o DNS da rede para Cloudflare Family; o Windows pedirá autorização de administrador.", "VPN", nativeStatus.vpnRunning) +
+        permissionRow("Bloqueio de aplicações", "Monitoriza e encerra processos selecionados durante o horário.", "APP", nativeStatus.accessibilityEnabled) +
+        permissionRow("Lembretes", "Notificações para os horários das suas atividades.", "NOTIFY", false) +
+      '</div>' : '<div class="notice">Está a utilizar a versão web. Para bloquear aplicações e sites, instale o APK Android ou a aplicação LIFELOCK para Windows.</div>');
   }
 
   app.innerHTML = '<main class="onboard-shell"><header class="onboard-top"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div><span class="step-label">' + stepNames[onboardingStep] + ' · ' + (onboardingStep + 1) + '/3</span></header>' +
@@ -515,23 +531,28 @@ function renderOnboarding() {
     if (!data.habits.length) data.habits = data.goals.slice(0, 5).map(title => ({ id: crypto.randomUUID(), title, doneDates: [] }));
     await syncNativeRules();
     await save();
-    if (isNative) { const notificationPermission = await LocalNotifications.checkPermissions(); if (notificationPermission.display === "granted") await restoreTaskReminders(); }
+    if (isAndroid) { const notificationPermission = await LocalNotifications.checkPermissions(); if (notificationPermission.display === "granted") await restoreTaskReminders(); }
+    else if (isWindows && "Notification" in window && Notification.permission === "granted") await restoreTaskReminders();
     await refreshNativeStatus();
     tab = "home";
     render();
     toast("Plano criado", "Agora vamos configurar as proteções do dispositivo.");
   });
 
-  if (onboardingStep === 2 && isNative) {
+  if (onboardingStep === 2 && isAndroid) {
     document.querySelector("#grant-vpn")?.addEventListener("click", requestVpnAndStart);
     document.querySelector("#grant-accessibility")?.addEventListener("click", () => openAndroidSetting("openAccessibilitySettings"));
     document.querySelector("#grant-usage")?.addEventListener("click", () => openAndroidSetting("openUsageAccessSettings"));
     document.querySelector("#grant-notifications")?.addEventListener("click", async () => { const granted = await requestReminderPermission(); toast(granted ? "Lembretes ativados" : "Permissão não concedida", granted ? "Os lembretes podem ser programados." : "Ative as notificações nas definições do dispositivo."); });
+  } else if (onboardingStep === 2 && isWindows) {
+    document.querySelector("#grant-vpn")?.addEventListener("click", requestVpnAndStart);
+    document.querySelector("#grant-apps")?.addEventListener("click", enableWindowsAppBlocking);
+    document.querySelector("#grant-notifications")?.addEventListener("click", async () => { const granted = await requestReminderPermission(); toast(granted ? "Lembretes ativados" : "Permissão não concedida", granted ? "Os lembretes podem ser programados." : "Ative as notificações do Windows."); });
   }
 }
 
 function permissionRow(title, description, kind, granted) {
-  const id = kind === "VPN" ? "grant-vpn" : kind === "ACCESS" ? "grant-accessibility" : kind === "USAGE" ? "grant-usage" : "grant-notifications";
+  const id = kind === "VPN" ? "grant-vpn" : kind === "ACCESS" ? "grant-accessibility" : kind === "APP" ? "grant-apps" : kind === "USAGE" ? "grant-usage" : "grant-notifications";
   return '<div class="permission-row"><div class="permission-icon">' + (granted ? "✓" : "•") + '</div><div class="permission-copy"><b>' + title + '</b><small>' + description + '</small></div><button class="btn ' + (granted ? "success" : "secondary") + '" id="' + id + '">' + (granted ? "Ativo" : "Configurar") + '</button></div>';
 }
 
@@ -578,7 +599,7 @@ function home() {
   const next = tasks.find(task => !task.done);
   const adultActive = !!nativeStatus.vpnRunning;
   const appActive = !!nativeStatus.accessibilityEnabled;
-  const statusText = !isNative ? "Instale o APK Android para ativar o bloqueio real." :
+  const statusText = !isNative ? "Instale o LIFELOCK Android ou Windows para ativar o bloqueio real." : isWindows ? "Versão Windows: o filtro DNS e o bloqueio de processos são controlados pela aplicação de ambiente de trabalho." :
     (adultActive || appActive ? "Proteções nativas detetadas neste dispositivo." : "Conclua as permissões para ativar a proteção.");
   return '<section class="hero-card"><div class="hero-copy"><p class="eyebrow">UM DIA DE CADA VEZ</p><h1>Você não precisa<br><em>voltar aos velhos hábitos.</em></h1><p>O seu progresso começa na próxima escolha. O LIFELOCK ajuda a proteger o seu tempo e manter o foco.</p><button class="btn light" data-tab="protection">Configurar proteção <span>→</span></button></div><div class="hero-mascot">' + mascot("hero") + '<span class="mascot-caption">Estou consigo.</span></div></section>' +
     '<section class="status-strip"><div class="status-indicator ' + ((adultActive || appActive) ? "is-on" : "") + '"></div><div><b>' + ((adultActive || appActive) ? "Proteção em funcionamento" : "Proteção por configurar") + '</b><small>' + esc(statusText) + '</small></div><button class="text-button" data-tab="protection">Ver detalhes →</button></section>' +
@@ -602,14 +623,14 @@ function protectionPage() {
     '<section class="protection-overview"><div class="protection-shield">⬡</div><div><b>' + ((adultReady || accessReady) ? "Proteção parcialmente ativa" : "As proteções ainda não estão completas") + '</b><small>O LIFELOCK mostra separadamente o estado de cada permissão.</small></div><span class="status-pill ' + ((adultReady || accessReady) ? "on" : "") + '">' + ((adultReady || accessReady) ? "ATIVO" : "CONFIGURAR") + '</span></section>' +
     '<div class="content-grid protection-grid">' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">CONTEÚDO ADULTO</p><h3>Filtro de sites adultos</h3></div><span class="status-dot ' + (adultReady ? "on" : "") + '"></span></div>' +
-    '<p class="muted">Usa uma VPN local de DNS e o serviço de filtragem familiar da Cloudflare para bloquear domínios adultos conhecidos. Não lê fotografias, vídeos ou mensagens.</p>' +
-    '<div class="permission-row compact"><div class="permission-copy"><b>' + (adultReady ? "Filtro DNS em execução" : "Filtro DNS desligado") + '</b><small>' + (adultReady ? "O Android mantém a VPN ativa." : "É necessária autorização VPN do Android.") + '</small></div><button class="btn ' + (adultReady ? "danger" : "primary") + '" id="toggle-adult" ' + (strictLocked ? "disabled" : "") + '>' + (adultReady ? "Desativar" : "Ativar filtro") + '</button></div>' +
+    '<p class="muted">' + (isWindows ? "Configura o DNS da rede para Cloudflare Family para bloquear domínios adultos conhecidos. O Windows pedirá autorização de administrador." : "Usa uma VPN local de DNS e o serviço de filtragem familiar da Cloudflare para bloquear domínios adultos conhecidos. Não lê fotografias, vídeos ou mensagens.") + '</p>' +
+    '<div class="permission-row compact"><div class="permission-copy"><b>' + (adultReady ? "Filtro DNS em execução" : "Filtro DNS desligado") + '</b><small>' + (adultReady ? (isWindows ? "DNS familiar configurado no Windows." : "O Android mantém a VPN ativa.") : (isWindows ? "É necessária autorização de administrador do Windows." : "É necessária autorização VPN do Android.")) + '</small></div><button class="btn ' + (adultReady ? "danger" : "primary") + '" id="toggle-adult" ' + (strictLocked ? "disabled" : "") + '>' + (adultReady ? "Desativar" : "Ativar filtro") + '</button></div>' +
     '<p class="tiny muted">Limitação: aplicações com DNS privado próprio, VPN externa ou DoH podem contornar a filtragem. Nenhum filtro DNS garante deteção de todo o conteúdo adulto dentro de plataformas mistas.</p></section>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">APLICAÇÕES</p><h3>Bloqueio por horário</h3></div><span class="status-dot ' + (accessReady ? "on" : "") + '"></span></div>' +
-    '<p class="muted">Escolha as aplicações que deseja bloquear. O serviço de acessibilidade identifica quando uma delas é aberta durante o período definido.</p>' +
-    '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.") + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
-    '<div class="button-row"><button class="btn secondary" id="load-apps">Escolher aplicações</button><button class="btn secondary" id="setup-accessibility">' + (accessReady ? "Ver permissão" : "Ativar acessibilidade") + '</button></div>' +
-    '<div id="installed-apps" class="installed-apps">' + (installedApps.length ? renderInstalledApps() : '<p class="tiny muted">Carregue a lista para selecionar Instagram, TikTok, jogos e outras aplicações.</p>') + '</div></section></div>' +
+    '<p class="muted">' + (isWindows ? "Escolha aplicações em execução. Durante o horário definido, o LIFELOCK fecha os processos selecionados periodicamente." : "Escolha as aplicações que deseja bloquear. O serviço de acessibilidade identifica quando uma delas é aberta durante o período definido.") + '</p>' +
+    '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (isWindows ? (accessReady ? "Monitorização de processos ativa." : "Ative o bloqueio e escolha aplicações.") : (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.")) + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
+    '<div class="button-row"><button class="btn secondary" id="load-apps">Escolher aplicações</button><button class="btn secondary" id="setup-accessibility">' + (isWindows ? (accessReady ? "Ver estado" : "Ativar bloqueio") : (accessReady ? "Ver permissão" : "Ativar acessibilidade")) + '</button></div>' +
+    '<div id="installed-apps" class="installed-apps">' + (installedApps.length ? renderInstalledApps() : '<p class="tiny muted">' + (isWindows ? "Abra primeiro as aplicações que deseja selecionar; o Windows apresenta aqui os processos com janela aberta." : "Carregue a lista para selecionar Instagram, TikTok, jogos e outras aplicações.") + '</p>') + '</div></section></div>' +
     '<section class="panel"><p class="eyebrow">DESPERTAR COM INTENÇÃO</p><h3>Check-in ao acordar</h3><p class="muted">No primeiro desbloqueio depois da hora de acordar, o LIFELOCK pode pedir uma confirmação ou uma fotografia antes de permitir continuar.</p><label class="switch-row"><span><b>Ativar check-in de despertar</b><small>Usa o serviço de acessibilidade e a hora de acordar definida.</small></span><input id="wake-checkin-toggle" type="checkbox" ' + (p.wakeCheckinEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label><label class="switch-row"><span><b>Exigir fotografia</b><small>Abre a câmara do dispositivo; o LIFELOCK não analisa nem valida a imagem.</small></span><input id="wake-photo-toggle" type="checkbox" ' + (p.wakePhotoRequired ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label></section>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">HORÁRIOS E DISCIPLINA</p><h3>Quando bloquear?</h3></div><span class="time-chip">' + esc(p.schedule.start) + ' – ' + esc(p.schedule.end) + '</span></div>' +
     '<label class="switch-row"><span><b>Ativar horário de bloqueio</b><small>Quando desligado, o bloqueador de aplicações fica inativo.</small></span><input id="schedule-enabled" type="checkbox" ' + (p.schedule.enabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
@@ -620,9 +641,9 @@ function protectionPage() {
     '<section class="panel"><p class="eyebrow">EXCEÇÕES E LISTA PERSONALIZADA</p><h3>Sites que deseja bloquear</h3><form id="domain-form" class="inline-form"><input name="domain" placeholder="Ex.: exemplo.com" required ' + (strictLocked ? "disabled" : "") + '><button class="btn secondary" ' + (strictLocked ? "disabled" : "") + '>Adicionar</button></form>' +
     '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover" ' + (strictLocked ? "disabled" : "") + '>×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
     '<div class="emergency-note"><b>Exceções essenciais protegidas</b><small>Chamadas telefónicas, SMS e aplicações de emergência permanecem permitidas pelo bloqueador de aplicações.</small></div></section>' +
-    (!nativeReady ? '<div class="notice">Está na versão web. O bloqueio de aplicações e a VPN de filtragem só funcionam no APK Android.</div>' : '') +
+    (!nativeReady ? '<div class="notice">Está na versão web. O bloqueio de aplicações e o filtro DNS exigem a aplicação Android ou Windows.</div>' : isWindows ? '<div class="notice">No Windows, o filtro DNS altera as definições de rede com autorização de administrador. O bloqueio de aplicações fecha processos selecionados enquanto o LIFELOCK permanece em execução na área de notificação.</div>' : '') +
     (strictLocked ? '<div class="notice">Modo rigoroso ativo: as regras não podem ser alteradas dentro do LIFELOCK até terminar este horário.</div>' + (ownedPartnerLink?.status === "accepted" ? '<button class="btn secondary" id="request-partner-approval">Pedir aprovação ao parceiro</button>' : '') : '') +
-    '<div class="notice subtle-notice">O LIFELOCK não consegue impedir absolutamente a desinstalação num Android pessoal comum. Para bloqueio administrativo resistente à remoção é necessário configurar o dispositivo como dispositivo gerido, com autorização própria.</div>';
+    '<div class="notice subtle-notice">' + (isWindows ? "No Windows, o utilizador ou um administrador ainda pode fechar a aplicação ou alterar o DNS nas definições do sistema." : "O LIFELOCK não consegue impedir absolutamente a desinstalação num Android pessoal comum. Para bloqueio administrativo resistente à remoção é necessário configurar o dispositivo como dispositivo gerido, com autorização própria.") + '</div>';
 }
 
 function renderInstalledApps() {
@@ -832,12 +853,12 @@ function bind() {
     render();
   });
 
-  document.querySelector("#setup-accessibility")?.addEventListener("click", () => openAndroidSetting("openAccessibilitySettings"));
+  document.querySelector("#setup-accessibility")?.addEventListener("click", () => isWindows ? enableWindowsAppBlocking() : openAndroidSetting("openAccessibilitySettings"));
   document.querySelector("#setup-usage")?.addEventListener("click", () => openAndroidSetting("openUsageAccessSettings"));
   document.querySelector("#setup-battery")?.addEventListener("click", () => openAndroidSetting("openBatterySettings"));
 
   document.querySelector("#load-apps")?.addEventListener("click", async () => {
-    if (!isNative) return toast("Disponível no Android", "A lista de aplicações só pode ser consultada no APK.");
+    if (!isNative) return toast("Disponível no dispositivo", "A lista de aplicações só pode ser consultada na aplicação instalada.");
     try {
       const result = await NativeProtection.getInstalledApps();
       installedApps = result.apps || [];
