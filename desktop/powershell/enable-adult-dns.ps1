@@ -8,7 +8,15 @@ $hostsBackup = Join-Path $root "hosts-backup.txt"
 if (-not (Test-Path $backup)) {
     $current = Get-DnsClientServerAddress -AddressFamily IPv4 |
         Where-Object { $_.InterfaceAlias -notmatch "Loopback" } |
-        Select-Object InterfaceIndex, InterfaceAlias, @{Name="ServerAddresses";Expression={ @($_.ServerAddresses) }}
+        ForEach-Object {
+            $ipInterface = Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4
+            [pscustomobject]@{
+                InterfaceIndex = $_.InterfaceIndex
+                InterfaceAlias = $_.InterfaceAlias
+                ServerAddresses = @($_.ServerAddresses)
+                Dhcp = [string]$ipInterface.Dhcp
+            }
+        }
     $current | ConvertTo-Json -Depth 5 | Set-Content -Path $backup -Encoding UTF8
 }
 if (-not (Test-Path $hostsBackup) -and (Test-Path $hostsPath)) {
