@@ -3,6 +3,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 
+app.setName("LIFELOCK");
 const userDir = app.getPath("userData");
 const settingsPath = path.join(userDir, "settings.json");
 const packaged = app.isPackaged;
@@ -153,8 +154,12 @@ ipcMain.handle("windows:getProtectionStatus", () => {
   };
 });
 ipcMain.handle("windows:saveProtectionSettings", (_, incoming) => {
-  const settings = { ...readSettings(), ...(incoming || {}), schedule: { ...readSettings().schedule, ...((incoming || {}).schedule || {}) } };
+  const previous = readSettings();
+  const settings = { ...previous, ...(incoming || {}), schedule: { ...previous.schedule, ...((incoming || {}).schedule || {}) } };
   writeSettings(settings);
+  if (settings.adultFilterEnabled && JSON.stringify(previous.customDomains || []) !== JSON.stringify(settings.customDomains || [])) {
+    runElevatedScript("enable-adult-dns.ps1");
+  }
   enforceBlockedApps();
   return { saved: true };
 });
