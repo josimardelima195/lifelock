@@ -60,7 +60,12 @@ public class AppGuardAccessibilityService extends AccessibilityService {
             packageName.equals("com.android.contacts") ||
             packageName.equals("com.android.mms") ||
             packageName.equals("com.google.android.apps.messaging") ||
-            packageName.equals("com.android.emergency");
+            packageName.equals("com.android.emergency") ||
+            packageName.equals("com.google.android.deskclock") ||
+            packageName.equals("com.android.deskclock") ||
+            packageName.equals("com.samsung.android.app.clockpackage") ||
+            packageName.equals("com.huawei.deskclock") ||
+            packageName.equals("com.android.alarmclock");
     }
 
     private boolean isAllowed(String packageName, SharedPreferences prefs) {
