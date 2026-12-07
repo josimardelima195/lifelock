@@ -1,150 +1,773 @@
 import { createClient } from "@supabase/supabase-js";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { normalizeDomain, estimateRecoveredHours, isWithinWindow } from "./core.js";
 import "./styles.css";
 
 const supabase = createClient(
   "https://qbmifwyajssefdzxxkwo.supabase.co",
   "sb_publishable_k46qXvvRWFltwEBX39W6qg_7s62sGC-"
 );
+const NativeProtection = registerPlugin("LifelockProtection");
 const app = document.querySelector("#app");
-const fresh = () => ({ onboarding:null, goals:[], habits:[], tasks:[], focusSessions:[], focusMinutes:0, settings:{wake:"06:30",sleep:"22:30",commitment:0} });
-let data = fresh(), user = null, tab = "home", seconds = 1500, timer = null;
+const isNative = Capacitor.isNativePlatform();
+const fresh = () => ({
+  onboarding: null,
+  goals: [],
+  tasks: [],
+  habits: [],
+  focusSessions: [],
+  focusMinutes: 0,
+  settings: { wake: "06:30", sleep: "22:30", workStart: "08:00", workEnd: "17:00", commitment: 0 },
+  protection: {
+    adultFilterEnabled: true,
+    appBlockingEnabled: true,
+    strictMode: false,
+    blockedPackages: [],
+    allowedPackages: [],
+    customDomains: [],
+    schedule: { enabled: true, start: "22:00", end: "06:30", days: [0,1,2,3,4,5,6] }
+  }
+});
+let data = fresh();
+let user = null;
+let tab = "home";
+let authMode = "signup";
+let authMessage = "";
+let onboardingStep = 0;
+let installedApps = [];
+let nativeStatus = {};
+let seconds = 1500;
+let focusTimer = null;
+let toastTimer = null;
 
-const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const today = () => new Date().toISOString().slice(0,10);
-const time = s => s || "—";
-const clock = n => String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
-const mins = n => Math.floor(n/60) ? Math.floor(n/60)+"h "+(n%60)+"min" : n+"min";
+const goals = [
+  "Parar com conteúdo adulto",
+  "Reduzir redes sociais",
+  "Controlar jogos",
+  "Estudar com consistência",
+  "Trabalhar nos meus projetos",
+  "Ler todos os dias",
+  "Correr e treinar",
+  "Dormir melhor",
+  "Acordar mais cedo",
+  "Fortalecer a vida espiritual"
+];
+const weekdays = [
+  { id: 1, label: "Seg" }, { id: 2, label: "Ter" }, { id: 3, label: "Qua" },
+  { id: 4, label: "Qui" }, { id: 5, label: "Sex" }, { id: 6, label: "Sáb" },
+  { id: 0, label: "Dom" }
+];
+
+function mascot(size = "large", mood = "happy") {
+  const angry = mood === "focused";
+  return '<svg class="mascot mascot-' + size + '" viewBox="0 0 240 250" role="img" aria-label="Mascote LIFELOCK">' +
+    '<defs><linearGradient id="fur" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe4ad"/><stop offset="1" stop-color="#f2bd7b"/></linearGradient><linearGradient id="patch" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c88962"/><stop offset="1" stop-color="#9c5d42"/></linearGradient><filter id="shadow"><feGaussianBlur stdDeviation="5"/></filter></defs>' +
+    '<ellipse cx="121" cy="237" rx="65" ry="8" fill="#4d9fff" opacity=".25" filter="url(#shadow)"/>' +
+    '<path d="M171 178 Q220 160 208 203 Q201 229 166 217" fill="url(#patch)" stroke="#a96e4e" stroke-width="4" stroke-linecap="round"/>' +
+    '<path d="M69 157 Q47 172 50 208 Q52 228 76 221 L93 184" fill="url(#fur)" stroke="#e6b67c" stroke-width="3"/>' +
+    '<path d="M158 157 Q185 170 184 208 Q183 229 160 221 L143 184" fill="url(#fur)" stroke="#e6b67c" stroke-width="3"/>' +
+    '<path d="M78 169 Q68 205 75 231 Q80 246 108 242 L115 190 L132 190 L140 242 Q168 248 175 230 Q181 201 164 168" fill="url(#fur)" stroke="#e6b67c" stroke-width="3"/>' +
+    '<ellipse cx="120" cy="180" rx="34" ry="30" fill="#eebd87" opacity=".75"/>' +
+    '<path d="M40 78 Q14 7 71 31 Q96 42 111 72 Z" fill="url(#patch)" stroke="#a96e4e" stroke-width="5"/>' +
+    '<path d="M200 78 Q226 7 169 31 Q144 42 129 72 Z" fill="url(#patch)" stroke="#a96e4e" stroke-width="5"/>' +
+    '<path d="M48 70 Q29 24 71 43 L93 72 Z" fill="#f38e8d"/><path d="M192 70 Q211 24 169 43 L147 72 Z" fill="#f38e8d"/>' +
+    '<path d="M37 99 Q39 49 91 40 Q121 28 149 40 Q201 49 203 99 Q204 158 164 174 Q121 191 76 174 Q35 157 37 99 Z" fill="url(#fur)" stroke="#e6b67c" stroke-width="4"/>' +
+    '<path d="M121 38 Q171 24 197 74 Q211 115 183 147 Q168 159 145 147 Q132 133 130 108 Z" fill="url(#patch)" opacity=".96"/>' +
+    '<ellipse cx="83" cy="109" rx="27" ry="31" fill="#fff"/><ellipse cx="157" cy="109" rx="27" ry="31" fill="#fff"/>' +
+    '<ellipse cx="89" cy="111" rx="11" ry="15" fill="#111a24"/><ellipse cx="151" cy="111" rx="11" ry="15" fill="#111a24"/>' +
+    '<circle cx="93" cy="104" r="4" fill="#fff"/><circle cx="155" cy="104" r="4" fill="#fff"/>' +
+    '<ellipse cx="120" cy="138" rx="28" ry="21" fill="#f7d7aa"/><ellipse cx="120" cy="128" rx="19" ry="14" fill="#17191d"/><ellipse cx="114" cy="123" rx="7" ry="4" fill="#fff" opacity=".7"/>' +
+    '<path d="M105 149 Q120 163 136 149" fill="none" stroke="#9c654d" stroke-width="4" stroke-linecap="round"/>' +
+    '<path d="M68 174 Q120 194 173 174 L179 189 Q121 213 62 189 Z" fill="#4388ff"/><circle cx="120" cy="194" r="5" fill="#c5e0ff"/>' +
+    (angry ? '<path d="M65 86 L98 94 M175 86 L142 94" stroke="#8b523d" stroke-width="6" stroke-linecap="round"/>' : '') +
+    '</svg>';
+}
+
+const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[c]));
+const today = () => {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+};
+const clock = value => String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0");
+const minutesLabel = value => Math.floor(value / 60) ? Math.floor(value / 60) + "h " + (value % 60) + "min" : value + "min";
+const profileName = () => data.onboarding?.name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Olá";
+const toast = (title, message) => {
+  let el = document.querySelector("#toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.className = "toast";
+    document.body.appendChild(el);
+  }
+  el.innerHTML = "<b>" + esc(title) + "</b><span>" + esc(message || "") + "</span>";
+  el.classList.add("visible");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("visible"), 3400);
+};
+
+async function save() {
+  localStorage.setItem("lifelock-data", JSON.stringify(data));
+  if (!user) return;
+  const { error } = await supabase.from("lifelock_user_data").upsert({
+    user_id: user.id,
+    data,
+    updated_at: new Date().toISOString()
+  });
+  if (error) console.warn("LIFELOCK sync:", error.message);
+}
+
+async function load() {
+  const local = localStorage.getItem("lifelock-data");
+  if (local) {
+    try {
+      const saved = JSON.parse(local);
+      data = {
+        ...fresh(),
+        ...saved,
+        settings: { ...fresh().settings, ...(saved.settings || {}) },
+        protection: {
+          ...fresh().protection,
+          ...(saved.protection || {}),
+          schedule: { ...fresh().protection.schedule, ...(saved.protection?.schedule || {}) }
+        }
+      };
+    } catch { data = fresh(); }
+  }
+  const { data: row, error } = await supabase.from("lifelock_user_data").select("data").eq("user_id", user.id).maybeSingle();
+  if (!error && row?.data) {
+    const saved = row.data;
+    data = {
+      ...fresh(),
+      ...saved,
+      settings: { ...fresh().settings, ...(saved.settings || {}) },
+      protection: {
+        ...fresh().protection,
+        ...(saved.protection || {}),
+        schedule: { ...fresh().protection.schedule, ...(saved.protection?.schedule || {}) }
+      }
+    };
+  }
+  await save();
+}
+
+async function refreshNativeStatus() {
+  if (!isNative) {
+    nativeStatus = { available: false };
+    return nativeStatus;
+  }
+  try {
+    nativeStatus = await NativeProtection.getProtectionStatus();
+  } catch (error) {
+    nativeStatus = { available: true, error: error.message };
+  }
+  return nativeStatus;
+}
+
+async function syncNativeRules() {
+  if (!isNative) return;
+  try {
+    await NativeProtection.saveProtectionSettings({
+      adultFilterEnabled: data.protection.adultFilterEnabled,
+      appBlockingEnabled: data.protection.appBlockingEnabled,
+      strictMode: data.protection.strictMode,
+      blockedPackages: data.protection.blockedPackages,
+      allowedPackages: data.protection.allowedPackages,
+      customDomains: data.protection.customDomains,
+      schedule: data.protection.schedule
+    });
+  } catch (error) {
+    toast("Não foi possível sincronizar", error.message || "Verifique as permissões.");
+  }
+}
+
+async function requestVpnAndStart() {
+  if (!isNative) return toast("Disponível no Android", "Instale o APK LIFELOCK para ativar o filtro no dispositivo.");
+  try {
+    const permission = await NativeProtection.requestVpnPermission();
+    if (!permission.granted) return toast("Permissão não concedida", "O filtro DNS não foi ativado.");
+    data.protection.adultFilterEnabled = true;
+    await syncNativeRules();
+    await NativeProtection.startAdultFilter();
+    await save();
+    await refreshNativeStatus();
+    render();
+    toast("Filtro iniciado", "O LIFELOCK está a usar DNS familiar para bloquear domínios adultos conhecidos.");
+  } catch (error) {
+    toast("Falha ao iniciar o filtro", error.message || "Tente novamente.");
+  }
+}
+
+async function stopAdultFilter() {
+  if (!isNative) return;
+  try {
+    await NativeProtection.stopAdultFilter();
+    data.protection.adultFilterEnabled = false;
+    await save();
+    await refreshNativeStatus();
+    render();
+  } catch (error) {
+    toast("Não foi possível parar o filtro", error.message);
+  }
+}
+
+async function openAndroidSetting(method) {
+  if (!isNative) return toast("Disponível no Android", "Esta permissão só existe na aplicação Android.");
+  try {
+    await NativeProtection[method]();
+    toast("Definições do Android", "Ative a permissão solicitada e depois volte ao LIFELOCK.");
+  } catch (error) {
+    toast("Não foi possível abrir as definições", error.message || "Tente novamente.");
+  }
+}
 
 async function requestReminderPermission() {
-  if (Capacitor.isNativePlatform()) {
+  if (isNative) {
     const permission = await LocalNotifications.requestPermissions();
     return permission.display === "granted";
   }
   if ("Notification" in window) return (await Notification.requestPermission()) === "granted";
   return false;
 }
+
 async function scheduleTaskReminder(task) {
   if (!task.remind || !task.time || task.date !== today() || task.done) return;
-  const parts = task.time.split(":").map(Number);
+  const [hours, minutes] = task.time.split(":").map(Number);
   const at = new Date();
-  at.setHours(parts[0], parts[1], 0, 0);
+  at.setHours(hours, minutes, 0, 0);
   if (at <= new Date()) return;
-  if (Capacitor.isNativePlatform()) {
+  if (isNative) {
     const permission = await LocalNotifications.checkPermissions();
     if (permission.display !== "granted") return;
     const pending = await LocalNotifications.getPending();
-    if (pending.notifications.some(n => n.extra && n.extra.taskId === task.id)) return;
+    if (pending.notifications.some(n => n.extra?.taskId === task.id)) return;
     await LocalNotifications.schedule({ notifications: [{
       title: "Está na hora: " + task.title,
-      body: "Você reservou este tempo para si. Comece agora.",
+      body: "Reservou este tempo para si. Comece agora.",
       id: Math.floor(Date.now() % 2147483647),
-      schedule: { at: at },
+      schedule: { at },
       extra: { taskId: task.id }
     }] });
   } else if ("Notification" in window && Notification.permission === "granted") {
-    setTimeout(() => new Notification("Está na hora: " + task.title, { body: "Você reservou este tempo para si. Comece agora.", icon: "/icon.svg" }), at.getTime() - Date.now());
+    setTimeout(() => new Notification("Está na hora: " + task.title, {
+      body: "Reservou este tempo para si. Comece agora.",
+      icon: "/icon.svg"
+    }), at.getTime() - Date.now());
   }
 }
+
 async function restoreTaskReminders() {
   for (const task of data.tasks) await scheduleTaskReminder(task);
 }
-async function save() {
-  localStorage.setItem("lifelock-data", JSON.stringify(data));
-  if (!user) return;
-  const {error} = await supabase.from("lifelock_user_data").upsert({user_id:user.id,data:data,updated_at:new Date().toISOString()});
-  if (error) console.warn("Sincronização LIFELOCK:", error.message);
-}
-async function load() {
-  const local = localStorage.getItem("lifelock-data");
-  if (local) { try { data = Object.assign(fresh(), JSON.parse(local)); } catch {} }
-  const {data:row,error} = await supabase.from("lifelock_user_data").select("data").eq("user_id",user.id).maybeSingle();
-  if (!error && row && row.data) data = Object.assign(fresh(),row.data);
-  await save();
-}
-function notice(title,body) {
-  if ("Notification" in window && Notification.permission === "granted") new Notification(title,{body:body,icon:"/icon.svg"});
-}
-function auth(message) {
-  app.innerHTML = '<main class="auth-shell"><section class="auth-visual"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div><div class="auth-copy"><p class="eyebrow">RECUPERE O SEU TEMPO</p><h1>Você já tentou mudar.<br><em>Agora chega.</em></h1><p>Menos distração. Mais presença. Um dia de cada vez, com um plano que cabe na sua vida.</p><div class="visual-points"><span>01 <b>Conheça os seus hábitos</b></span><span>02 <b>Organize a sua rotina</b></span><span>03 <b>Cumpra o que importa</b></span></div></div><p class="fine-print">Privacidade primeiro. Os seus dados pertencem a si.</p></section><section class="auth-panel"><div class="auth-card"><p class="eyebrow">COMECE A SUA MUDANÇA</p><h2>Entre na sua conta</h2><p class="muted">Crie a sua conta gratuita ou continue de onde parou.</p>'+(message?'<div class="notice">'+esc(message)+'</div>':'')+'<form id="auth-form"><label>E-mail<input name="email" type="email" placeholder="voce@email.com" required></label><label>Palavra-passe<input name="password" type="password" minlength="8" placeholder="Mínimo de 8 caracteres" required></label><button class="btn primary full" name="mode" value="login">Entrar</button><button class="btn secondary full" name="mode" value="signup">Criar conta gratuita</button></form><button class="text-button" id="forgot">Esqueci a palavra-passe</button><p class="tiny muted">O LIFELOCK nunca bloqueia chamadas de emergência.</p></div></section></main>';
-  document.querySelector("#auth-form").addEventListener("submit",async e=>{
-    e.preventDefault(); const f=new FormData(e.currentTarget),email=f.get("email").trim(),password=f.get("password"),mode=e.submitter.value;
+
+function auth() {
+  const signup = authMode === "signup";
+  app.innerHTML = '<main class="auth-shell">' +
+    '<section class="auth-story"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div>' +
+    '<div class="story-center">' + mascot("hero") +
+    '<p class="eyebrow">RECUPERE O CONTROLO</p><h1>O seu tempo.<br><em>As suas escolhas.</em></h1>' +
+    '<p>Menos distração. Mais presença. Um plano simples para proteger o que realmente importa.</p>' +
+    '<div class="story-pills"><span>Proteção</span><span>Foco</span><span>Hábitos</span></div></div>' +
+    '<p class="fine-print">Gratuito. Privado. Um dia de cada vez.</p></section>' +
+    '<section class="auth-panel"><div class="auth-card"><p class="eyebrow">' + (signup ? "COMECE A SUA MUDANÇA" : "BEM-VINDO DE VOLTA") + '</p>' +
+    '<h2>' + (signup ? "Crie a sua conta" : "Entre na sua conta") + '</h2>' +
+    '<p class="muted">' + (signup ? "Leva menos de um minuto para começar." : "Continue o seu plano e proteja o seu progresso.") + '</p>' +
+    (authMessage ? '<div class="notice">' + esc(authMessage) + '</div>' : '') +
+    '<form id="auth-form">' +
+    (signup ? '<label>Como devemos chamar-lhe?<input name="name" maxlength="50" placeholder="O seu nome" required></label>' : '') +
+    '<label>E-mail<input name="email" type="email" placeholder="voce@email.com" autocomplete="email" required></label>' +
+    '<label>Palavra-passe<input name="password" type="password" minlength="8" placeholder="Mínimo de 8 caracteres" autocomplete="' + (signup ? "new-password" : "current-password") + '" required></label>' +
+    '<button class="btn primary full" type="submit">' + (signup ? "Criar conta gratuita" : "Entrar") + '</button></form>' +
+    '<button class="text-button full-text" id="auth-toggle">' + (signup ? "Já tem uma conta? Entrar" : "Ainda não tem conta? Criar conta") + '</button>' +
+    '<button class="text-button full-text muted-link" id="forgot">Esqueci-me da palavra-passe</button>' +
+    '<p class="tiny muted">O LIFELOCK não bloqueia chamadas de emergência. As permissões são sempre explicadas e autorizadas por si.</p></div></section></main>';
+
+  document.querySelector("#auth-toggle").addEventListener("click", () => {
+    authMode = signup ? "login" : "signup";
+    authMessage = "";
+    auth();
+  });
+  document.querySelector("#auth-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email")).trim();
+    const password = String(form.get("password"));
+    const button = event.currentTarget.querySelector("button[type=submit]");
+    button.disabled = true;
+    button.textContent = "Aguarde…";
     try {
-      const r=mode==="signup"?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});
-      if(r.error) throw r.error;
-      if(mode==="signup"&&!r.data.session) return auth("Conta criada. Confirme o seu e-mail para concluir o acesso.");
-      user=r.data.user; await load(); render();
-    } catch(err) { auth(err.message||"Não foi possível autenticar."); }
+      const result = signup
+        ? await supabase.auth.signUp({ email, password, options: { data: { full_name: String(form.get("name")).trim() } } })
+        : await supabase.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (signup && !result.data.session) {
+        authMessage = "Conta criada. Confirme o endereço de e-mail e depois entre na sua conta.";
+        auth();
+        return;
+      }
+      user = result.data.user;
+      await load();
+      authMessage = "";
+      await refreshNativeStatus();
+      render();
+    } catch (error) {
+      authMessage = error.message || "Não foi possível autenticar.";
+      auth();
+    }
   });
-  document.querySelector("#forgot").addEventListener("click",async()=>{
-    const email=document.querySelector('[name="email"]').value.trim();
-    if(!email) return auth("Introduza o seu e-mail para receber o link de recuperação.");
-    const r=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin});
-    auth(r.error?r.error.message:"Se o endereço estiver registado, receberá um link de recuperação.");
+  document.querySelector("#forgot").addEventListener("click", async () => {
+    const email = document.querySelector('[name="email"]')?.value.trim();
+    if (!email) return toast("Indique o seu e-mail", "Precisamos do endereço para enviar a recuperação.");
+    const result = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+    toast(result.error ? "Não foi possível enviar" : "Pedido enviado", result.error?.message || "Se a conta existir, receberá um link de recuperação.");
   });
 }
-function onboarding() {
-  const goals=["Abandonar pornografia","Reduzir redes sociais","Combater procrastinação","Estudar diariamente","Trabalhar nos meus projetos","Ler mais","Correr ou treinar","Dormir melhor","Acordar mais cedo","Criar hábitos espirituais"];
-  app.innerHTML='<main class="onboard-shell"><header class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span><span class="step-pill">CONFIGURAÇÃO INICIAL</span></header><section class="onboard-card"><div class="progress"><span></span></div><p class="eyebrow">VAMOS COMEÇAR COM A SUA REALIDADE</p><h1>Um plano possível<br><em>é melhor do que um perfeito.</em></h1><p class="muted">Conte-nos um pouco sobre a sua rotina. Pode alterar tudo depois.</p><form id="onboard-form"><div class="field-grid"><label>Como devemos chamar-lhe?<input name="name" placeholder="O seu nome" required maxlength="60"></label><label>Hora de acordar<input name="wake" type="time" value="06:30"></label><label>Hora de dormir<input name="sleep" type="time" value="22:30"></label><label>Horas em distrações por dia<input name="screen" type="number" min="0" max="18" step=".5" value="4"></label><label>Início do trabalho/estudo<input name="workStart" type="time" value="08:00"></label><label>Fim do trabalho/estudo<input name="workEnd" type="time" value="17:00"></label></div><div class="form-section"><h3>O que deseja melhorar?</h3><div class="choice-grid">'+goals.map((g,i)=>'<label class="choice"><input type="checkbox" name="goals" value="'+esc(g)+'" '+(i===0||i===2?"checked":"")+'><span>'+esc(g)+'</span></label>').join("")+'</div></div><div class="form-section"><h3>Quais aplicações mais o distraem?</h3><input name="apps" placeholder="Ex.: Instagram, TikTok, YouTube, jogos"><p class="tiny muted">Pode configurar as aplicações que deseja evitar. O bloqueio efetivo do dispositivo depende das permissões e do módulo nativo.</p></div><button class="btn primary full">Criar o meu plano →</button></form></section></main>';
-  document.querySelector("#onboard-form").addEventListener("submit",async e=>{
-    e.preventDefault(); const f=new FormData(e.currentTarget),goals=f.getAll("goals"),hours=Number(f.get("screen")||0);
-    data.onboarding={name:f.get("name").trim(),screenHours:hours,createdAt:new Date().toISOString()};
-    data.goals=goals; data.settings={wake:f.get("wake"),sleep:f.get("sleep"),workStart:f.get("workStart"),workEnd:f.get("workEnd"),blockedApps:String(f.get("apps")||"").split(",").map(x=>x.trim()).filter(Boolean)};
-    const tasks=[["Organizar o dia",f.get("wake"),"Rotina"],["Trabalho ou estudo focado",f.get("workStart"),"Produtividade"],["Movimentar o corpo","17:30","Saúde"],["Leitura ou projeto pessoal","20:00","Desenvolvimento"],["Preparar para dormir",f.get("sleep"),"Descanso"]];
-    data.tasks=tasks.map(t=>({id:crypto.randomUUID(),title:t[0],time:t[1],category:t[2],date:today(),done:false}));
-    data.habits=goals.slice(0,5).map(g=>({id:crypto.randomUUID(),title:g,doneDates:[]}));
-    await save(); render(); notice("O seu plano está pronto","Comece pela próxima atividade.");
+
+function renderOnboarding() {
+  const stepNames = ["Objetivos", "Rotina", "Permissões"];
+  const progress = ((onboardingStep + 1) / 3) * 100;
+  let body = "";
+  if (onboardingStep === 0) {
+    body = '<div class="onboard-visual">' + mascot("medium") + '<div><p class="eyebrow">PASSO 1 DE 3</p><h1>O que quer<br><em>mudar primeiro?</em></h1><p class="muted">Escolha os objetivos que fazem sentido para a sua vida. Pode alterar tudo depois.</p></div></div>' +
+      '<div class="goal-grid">' + goals.map((goal, index) => '<label class="goal-option"><input type="checkbox" name="goal" value="' + esc(goal) + '" ' + ((data.goals.length ? data.goals.includes(goal) : index < 3) ? "checked" : "") + '><span class="goal-check">✓</span><span>' + esc(goal) + '</span></label>').join("") + '</div>';
+  } else if (onboardingStep === 1) {
+    body = '<div class="onboard-visual">' + mascot("medium", "focused") + '<div><p class="eyebrow">PASSO 2 DE 3</p><h1>Vamos proteger<br><em>o seu dia.</em></h1><p class="muted">Defina os horários em que deseja reduzir distrações. O bloqueio pode funcionar durante a noite, estudo ou trabalho.</p></div></div>' +
+      '<div class="field-grid">' +
+      '<label>Hora de acordar<input name="wake" type="time" value="' + esc(data.settings.wake) + '"></label>' +
+      '<label>Hora de dormir<input name="sleep" type="time" value="' + esc(data.settings.sleep) + '"></label>' +
+      '<label>Início do período de foco<input name="start" type="time" value="' + esc(data.protection.schedule.start) + '"></label>' +
+      '<label>Fim do período de foco<input name="end" type="time" value="' + esc(data.protection.schedule.end) + '"></label></div>' +
+      '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" name="day" value="' + day.id + '" ' + (data.protection.schedule.days.includes(day.id) ? "checked" : "checked") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
+      '<label class="switch-row"><span><b>Modo rigoroso</b><small>Evita alterações às regras durante o período definido</small></span><input type="checkbox" name="strict" ' + (data.protection.strictMode ? "checked" : "") + '><i></i></label>';
+  } else {
+    body = '<div class="onboard-visual">' + mascot("medium") + '<div><p class="eyebrow">PASSO 3 DE 3</p><h1>Ative a proteção<br><em>no dispositivo.</em></h1><p class="muted">O Android pede autorização explícita para filtrar DNS e identificar aplicações bloqueadas. Ative apenas o que deseja utilizar.</p></div></div>' +
+      (isNative ? '<div class="permission-list">' +
+        permissionRow("Filtro de conteúdo adulto", "VPN local para filtrar domínios adultos conhecidos.", "VPN", nativeStatus.vpnRunning) +
+        permissionRow("Bloqueio de aplicações", "Serviço de acessibilidade para detetar a aplicação aberta.", "ACCESS", nativeStatus.accessibilityEnabled) +
+        permissionRow("Estatísticas de utilização", "Acesso de utilização para calcular tempo por aplicação.", "USAGE", nativeStatus.usageAccess) +
+      '</div>' : '<div class="notice">Está a utilizar a versão web. Para bloquear aplicações e sites no dispositivo, instale o APK Android e conclua estas permissões no telemóvel.</div>');
+  }
+
+  app.innerHTML = '<main class="onboard-shell"><header class="onboard-top"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div><span class="step-label">' + stepNames[onboardingStep] + ' · ' + (onboardingStep + 1) + '/3</span></header>' +
+    '<section class="onboard-card"><div class="progress-track"><span style="width:' + progress + '%"></span></div>' + body +
+    '<div class="onboard-actions">' + (onboardingStep > 0 ? '<button class="btn secondary" id="onboard-back">Voltar</button>' : '<span></span>') +
+    '<button class="btn primary" id="onboard-next">' + (onboardingStep === 2 ? "Concluir configuração" : "Continuar") + '</button></div></section>' +
+    '<p class="onboard-foot">Pode rever as suas escolhas e permissões a qualquer momento nas definições.</p></main>';
+
+  document.querySelector("#onboard-back")?.addEventListener("click", () => { onboardingStep = Math.max(0, onboardingStep - 1); renderOnboarding(); });
+  document.querySelector("#onboard-next").addEventListener("click", async () => {
+    if (onboardingStep === 0) {
+      data.goals = [...document.querySelectorAll('[name="goal"]:checked')].map(input => input.value);
+      if (!data.goals.length) return toast("Escolha pelo menos um objetivo", "Assim podemos preparar um plano inicial.");
+      onboardingStep = 1;
+      renderOnboarding();
+      return;
+    }
+    if (onboardingStep === 1) {
+      data.settings.wake = document.querySelector('[name="wake"]').value || "06:30";
+      data.settings.sleep = document.querySelector('[name="sleep"]').value || "22:30";
+      data.protection.schedule.start = document.querySelector('[name="start"]').value || "22:00";
+      data.protection.schedule.end = document.querySelector('[name="end"]').value || "06:30";
+      data.protection.schedule.days = [...document.querySelectorAll('[name="day"]:checked')].map(input => Number(input.value));
+      data.protection.strictMode = document.querySelector('[name="strict"]').checked;
+      onboardingStep = 2;
+      await save();
+      await refreshNativeStatus();
+      renderOnboarding();
+      return;
+    }
+    data.onboarding = { completed: true, name: user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Utilizador", completedAt: new Date().toISOString() };
+    if (!data.tasks.length) {
+      const entries = [
+        ["Começar o dia com intenção", data.settings.wake, "Rotina"],
+        ["Trabalho ou estudo focado", "09:00", "Produtividade"],
+        ["Movimentar o corpo", "17:30", "Saúde"],
+        ["Leitura ou projeto pessoal", "20:00", "Desenvolvimento"],
+        ["Preparar para descansar", data.settings.sleep, "Descanso"]
+      ];
+      data.tasks = entries.map(item => ({ id: crypto.randomUUID(), title: item[0], time: item[1], category: item[2], date: today(), done: false, remind: true }));
+    }
+    if (!data.habits.length) data.habits = data.goals.slice(0, 5).map(title => ({ id: crypto.randomUUID(), title, doneDates: [] }));
+    await syncNativeRules();
+    await save();
+    await refreshNativeStatus();
+    tab = "home";
+    render();
+    toast("Plano criado", "Agora vamos configurar as proteções do dispositivo.");
   });
+
+  if (onboardingStep === 2 && isNative) {
+    document.querySelector("#grant-vpn")?.addEventListener("click", requestVpnAndStart);
+    document.querySelector("#grant-accessibility")?.addEventListener("click", () => openAndroidSetting("openAccessibilitySettings"));
+    document.querySelector("#grant-usage")?.addEventListener("click", () => openAndroidSetting("openUsageAccessSettings"));
+  }
 }
-function nav(t,l,i){return '<button class="nav-item '+(tab===t?"active":"")+'" data-tab="'+t+'"><span class="nav-icon">'+i+'</span><span>'+l+'</span></button>';}
+
+function permissionRow(title, description, kind, granted) {
+  const id = kind === "VPN" ? "grant-vpn" : kind === "ACCESS" ? "grant-accessibility" : "grant-usage";
+  return '<div class="permission-row"><div class="permission-icon">' + (granted ? "✓" : "•") + '</div><div class="permission-copy"><b>' + title + '</b><small>' + description + '</small></div><button class="btn ' + (granted ? "success" : "secondary") + '" id="' + id + '">' + (granted ? "Ativo" : "Configurar") + '</button></div>';
+}
+
+function navItem(key, label, symbol) {
+  return '<button class="nav-item ' + (tab === key ? "active" : "") + '" data-tab="' + key + '"><span class="nav-symbol">' + symbol + '</span><span>' + label + '</span></button>';
+}
+
 function layout(content) {
-  const name=data.onboarding.name||user.email.split("@")[0];
-  app.innerHTML='<div class="app-shell"><aside class="sidebar"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div><nav>'+nav("home","Início","⌂")+nav("routine","Rotina","▦")+nav("focus","Foco","◎")+nav("progress","Progresso","↗")+nav("settings","Definições","⚙")+'</nav><div class="sidebar-bottom"><div class="user-chip"><span class="avatar">'+esc(name.charAt(0).toUpperCase())+'</span><div><b>'+esc(name)+'</b><small>Conta gratuita</small></div></div><button class="text-button" id="logout">Terminar sessão</button></div></aside><main class="main-area"><header class="topbar"><div><span class="eyebrow">O SEU DIA, COM INTENÇÃO</span><h2>Olá, '+esc(name)+'.</h2></div><div class="date-label">'+new Intl.DateTimeFormat("pt-PT",{weekday:"long",day:"numeric",month:"long"}).format(new Date())+'</div></header>'+content+'<footer class="app-footer">LIFELOCK · Os seus dados são privados · Versão inicial</footer></main><nav class="mobile-nav">'+nav("home","Início","⌂")+nav("routine","Rotina","▦")+nav("focus","Foco","◎")+nav("progress","Progresso","↗")+nav("settings","Perfil","⚙")+'</nav></div>';
-  document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{tab=b.dataset.tab;render();}));
-  document.querySelector("#logout").addEventListener("click",async()=>{await supabase.auth.signOut();user=null;data=fresh();auth();});
+  const name = profileName();
+  app.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div>' +
+    '<nav>' + navItem("home", "Início", "⌂") + navItem("protection", "Proteção", "⬡") + navItem("routine", "Rotina", "▦") + navItem("focus", "Foco", "◎") + navItem("progress", "Progresso", "↗") + navItem("settings", "Definições", "⚙") + '</nav>' +
+    '<div class="sidebar-bottom"><div class="user-chip">' + mascot("avatar") + '<div><b>' + esc(name) + '</b><small>Conta gratuita</small></div></div><button class="text-button" id="logout">Terminar sessão</button></div></aside>' +
+    '<main class="main-area"><header class="topbar"><div><span class="eyebrow">O SEU DIA, COM INTENÇÃO</span><h2>Olá, ' + esc(name) + '.</h2></div><div class="topbar-right"><span class="date-label">' + new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long" }).format(new Date()) + '</span><span class="online-dot"></span></div></header>' +
+    content + '<footer class="app-footer">LIFELOCK · Gratuito · Os seus dados pertencem-lhe</footer></main>' +
+    '<nav class="mobile-nav">' + navItem("home", "Início", "⌂") + navItem("protection", "Proteção", "⬡") + navItem("routine", "Rotina", "▦") + navItem("focus", "Foco", "◎") + navItem("settings", "Perfil", "⚙") + '</nav></div>';
+
+  document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => {
+    tab = button.dataset.tab;
+    render();
+  }));
+  document.querySelector("#logout").addEventListener("click", async () => {
+    await supabase.auth.signOut();
+    user = null;
+    data = fresh();
+    authMode = "login";
+    auth();
+  });
 }
-function taskList(){return data.tasks.filter(t=>t.date===today()).sort((a,b)=>(a.time||"").localeCompare(b.time||""));}
-function habitRow(h){const done=(h.doneDates||[]).includes(today());return '<div class="habit-row"><button class="check '+(done?"checked":"")+'" data-habit="'+h.id+'">'+(done?"✓":"")+'</button><span class="'+(done?"done-text":"")+'">'+esc(h.title)+'</span><small>'+(done?"Concluído":"Pendente")+'</small></div>';}
+
+function tasksToday() {
+  return data.tasks.filter(task => task.date === today()).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+}
+
+function habitRow(habit) {
+  const done = (habit.doneDates || []).includes(today());
+  return '<div class="habit-row"><button class="check ' + (done ? "checked" : "") + '" data-habit="' + habit.id + '">' + (done ? "✓" : "") + '</button><span class="' + (done ? "done-text" : "") + '">' + esc(habit.title) + '</span><small>' + (done ? "Concluído" : "Pendente") + '</small></div>';
+}
+
 function home() {
-  const tasks=taskList(),done=tasks.filter(t=>t.done).length,hours=Number(data.onboarding.screenHours||0),dh=data.habits.filter(h=>(h.doneDates||[]).includes(today())).length;
-  const next=tasks.find(t=>!t.done);
-  return '<section class="hero-card"><div><p class="eyebrow">HOJE É UMA NOVA OPORTUNIDADE</p><h1>Você já errou muito.<br><em>Agora chega.</em></h1><p>Não precisa mudar tudo hoje. Só precisa cumprir o próximo passo.</p><button class="btn light" data-tab="routine">Ver a minha rotina →</button></div><div class="hero-orbit"><div class="orbit-inner"><span>'+done+'/'+tasks.length+'</span><small>tarefas feitas</small></div></div></section><section class="stat-grid"><article class="stat-card"><span class="stat-label">DISTRAÇÕES / DIA</span><b>'+hours+'h</b><small>Estimativa informada</small></article><article class="stat-card"><span class="stat-label">POTENCIAL / SEMANA</span><b>'+Math.round(hours*7)+'h</b><small>Tempo que pode recuperar</small></article><article class="stat-card"><span class="stat-label">HÁBITOS DE HOJE</span><b>'+dh+'/'+data.habits.length+'</b><small>Concluídos</small></article></section><div class="content-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">PRÓXIMO PASSO</p><h3>'+(next?esc(next.title):"Escolha uma tarefa importante")+'</h3></div><span class="time-chip">'+(next?time(next.time):"Hoje")+'</span></div><p class="muted">O seu próximo compromisso está à sua espera.</p><button class="btn primary" data-tab="routine">Abrir rotina</button></section><section class="panel"><p class="eyebrow">MOMENTO DE CONCENTRAÇÃO</p><h3>O que importa merece espaço.</h3><p class="muted">Reserve um período para uma tarefa importante.</p><button class="btn secondary" data-tab="focus">Iniciar foco de 25 min</button></section></div><section class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">PEQUENAS AÇÕES, TODOS OS DIAS</p><h3>Hábitos de hoje</h3></div><button class="text-button" data-tab="routine">Gerir hábitos →</button></div>'+(data.habits.length?data.habits.slice(0,5).map(h=>habitRow(h)).join(""):'<p class="muted">Adicione hábitos à sua rotina.</p>')+'</section><p class="disclaimer">Os cálculos são estimativas baseadas nas respostas do questionário, não medições automáticas do telemóvel.</p>';
+  const tasks = tasksToday();
+  const done = tasks.filter(task => task.done).length;
+  const habitsDone = data.habits.filter(h => (h.doneDates || []).includes(today())).length;
+  const next = tasks.find(task => !task.done);
+  const adultActive = !!nativeStatus.vpnRunning;
+  const appActive = !!nativeStatus.accessibilityEnabled;
+  const statusText = !isNative ? "Instale o APK Android para ativar o bloqueio real." :
+    (adultActive || appActive ? "Proteções nativas detetadas neste dispositivo." : "Conclua as permissões para ativar a proteção.");
+  return '<section class="hero-card"><div class="hero-copy"><p class="eyebrow">UM DIA DE CADA VEZ</p><h1>Você não precisa<br><em>voltar aos velhos hábitos.</em></h1><p>O seu progresso começa na próxima escolha. O LIFELOCK ajuda a proteger o seu tempo e manter o foco.</p><button class="btn light" data-tab="protection">Configurar proteção <span>→</span></button></div><div class="hero-mascot">' + mascot("hero") + '<span class="mascot-caption">Estou consigo.</span></div></section>' +
+    '<section class="status-strip"><div class="status-indicator ' + ((adultActive || appActive) ? "is-on" : "") + '"></div><div><b>' + ((adultActive || appActive) ? "Proteção em funcionamento" : "Proteção por configurar") + '</b><small>' + esc(statusText) + '</small></div><button class="text-button" data-tab="protection">Ver detalhes →</button></section>' +
+    '<section class="stat-grid"><article class="stat-card"><span class="stat-label">TAREFAS DE HOJE</span><b>' + done + '/' + tasks.length + '</b><small>Passos concluídos</small></article><article class="stat-card"><span class="stat-label">HÁBITOS DE HOJE</span><b>' + habitsDone + '/' + data.habits.length + '</b><small>Consistência diária</small></article><article class="stat-card"><span class="stat-label">FOCO ACUMULADO</span><b>' + minutesLabel(data.focusMinutes) + '</b><small>Tempo em sessões concluídas</small></article></section>' +
+    '<div class="content-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">PRÓXIMO PASSO</p><h3>' + (next ? esc(next.title) : "Escolha uma tarefa importante") + '</h3></div><span class="time-chip">' + (next ? esc(next.time || "Hoje") : "Hoje") + '</span></div><p class="muted">Um compromisso de cada vez. Comece pelo próximo.</p><button class="btn primary" data-tab="routine">Abrir a minha rotina</button></section>' +
+    '<section class="panel focus-teaser"><div class="mini-mascot">' + mascot("small", "focused") + '</div><p class="eyebrow">MODO FOCO</p><h3>O que importa merece espaço.</h3><p class="muted">Reserve 25 minutos para uma tarefa sem distrações.</p><button class="btn secondary" data-tab="focus">Iniciar foco</button></section></div>' +
+    '<section class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">PEQUENAS AÇÕES, TODOS OS DIAS</p><h3>Hábitos de hoje</h3></div><button class="text-button" data-tab="routine">Gerir hábitos →</button></div>' +
+    (data.habits.length ? data.habits.slice(0, 5).map(habitRow).join("") : '<p class="muted">Adicione hábitos à sua rotina.</p>') + '</section>';
 }
+
+function protectionPage() {
+  const p = data.protection;
+  const days = p.schedule.days || [];
+  const nativeReady = isNative;
+  const adultReady = !!nativeStatus.vpnRunning;
+  const accessReady = !!nativeStatus.accessibilityEnabled;
+  const usageReady = !!nativeStatus.usageAccess;
+  return '<section class="page-intro"><p class="eyebrow">CENTRAL DE SEGURANÇA</p><h1>Proteja o seu ambiente.</h1><p>Ative os filtros, escolha as aplicações e defina os horários em que deseja manter as distrações afastadas.</p></section>' +
+    '<section class="protection-overview"><div class="protection-shield">⬡</div><div><b>' + ((adultReady || accessReady) ? "Proteção parcialmente ativa" : "As proteções ainda não estão completas") + '</b><small>O LIFELOCK mostra separadamente o estado de cada permissão.</small></div><span class="status-pill ' + ((adultReady || accessReady) ? "on" : "") + '">' + ((adultReady || accessReady) ? "ATIVO" : "CONFIGURAR") + '</span></section>' +
+    '<div class="content-grid protection-grid">' +
+    '<section class="panel"><div class="panel-head"><div><p class="eyebrow">CONTEÚDO ADULTO</p><h3>Filtro de sites adultos</h3></div><span class="status-dot ' + (adultReady ? "on" : "") + '"></span></div>' +
+    '<p class="muted">Usa uma VPN local de DNS e o serviço de filtragem familiar da Cloudflare para bloquear domínios adultos conhecidos. Não lê fotografias, vídeos ou mensagens.</p>' +
+    '<div class="permission-row compact"><div class="permission-copy"><b>' + (adultReady ? "Filtro DNS em execução" : "Filtro DNS desligado") + '</b><small>' + (adultReady ? "O Android mantém a VPN ativa." : "É necessária autorização VPN do Android.") + '</small></div><button class="btn ' + (adultReady ? "danger" : "primary") + '" id="toggle-adult">' + (adultReady ? "Desativar" : "Ativar filtro") + '</button></div>' +
+    '<p class="tiny muted">Limitação: aplicações com DNS privado próprio, VPN externa ou DoH podem contornar a filtragem. Nenhum filtro DNS garante deteção de todo o conteúdo adulto dentro de plataformas mistas.</p></section>' +
+    '<section class="panel"><div class="panel-head"><div><p class="eyebrow">APLICAÇÕES</p><h3>Bloqueio por horário</h3></div><span class="status-dot ' + (accessReady ? "on" : "") + '"></span></div>' +
+    '<p class="muted">Escolha as aplicações que deseja bloquear. O serviço de acessibilidade identifica quando uma delas é aberta durante o período definido.</p>' +
+    '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.") + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + '><i></i></label>' +
+    '<div class="button-row"><button class="btn secondary" id="load-apps">Escolher aplicações</button><button class="btn secondary" id="setup-accessibility">' + (accessReady ? "Ver permissão" : "Ativar acessibilidade") + '</button></div>' +
+    '<div id="installed-apps" class="installed-apps">' + (installedApps.length ? renderInstalledApps() : '<p class="tiny muted">Carregue a lista para selecionar Instagram, TikTok, jogos e outras aplicações.</p>') + '</div></section></div>' +
+    '<section class="panel"><div class="panel-head"><div><p class="eyebrow">HORÁRIOS E DISCIPLINA</p><h3>Quando bloquear?</h3></div><span class="time-chip">' + esc(p.schedule.start) + ' – ' + esc(p.schedule.end) + '</span></div>' +
+    '<div class="field-grid"><label>Início do bloqueio<input id="schedule-start" type="time" value="' + esc(p.schedule.start) + '"></label><label>Fim do bloqueio<input id="schedule-end" type="time" value="' + esc(p.schedule.end) + '"></label></div>' +
+    '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" class="schedule-day" value="' + day.id + '" ' + (days.includes(day.id) ? "checked" : "") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
+    '<label class="switch-row"><span><b>Modo rigoroso</b><small>Mantém as regras ativas durante o horário escolhido e oculta alterações rápidas no painel.</small></span><input id="strict-toggle" type="checkbox" ' + (p.strictMode ? "checked" : "") + '><i></i></label>' +
+    '<div class="button-row"><button class="btn primary" id="save-protection">Guardar regras</button><button class="btn secondary" id="setup-usage">' + (usageReady ? "Acesso de utilização ativo" : "Ativar estatísticas de uso") + '</button><button class="btn secondary" id="setup-battery">Otimizar funcionamento</button></div></section>' +
+    '<section class="panel"><p class="eyebrow">EXCEÇÕES E LISTA PERSONALIZADA</p><h3>Sites que deseja bloquear</h3><form id="domain-form" class="inline-form"><input name="domain" placeholder="Ex.: exemplo.com" required><button class="btn secondary">Adicionar</button></form>' +
+    '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover">×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
+    '<div class="emergency-note"><b>Exceções essenciais protegidas</b><small>Chamadas telefónicas, SMS e aplicações de emergência permanecem permitidas pelo bloqueador de aplicações.</small></div></section>' +
+    (!nativeReady ? '<div class="notice">Está na versão web. O bloqueio de aplicações e a VPN de filtragem só funcionam no APK Android.</div>' : '') +
+    '<div class="notice subtle-notice">O LIFELOCK não consegue impedir absolutamente a desinstalação num Android pessoal comum. Para bloqueio administrativo resistente à remoção é necessário configurar o dispositivo como dispositivo gerido, com autorização própria.</div>';
+}
+
+function renderInstalledApps() {
+  if (!installedApps.length) return '<p class="tiny muted">Nenhuma aplicação disponível.</p>';
+  return '<div class="app-list">' + installedApps.map(item => '<label class="app-option"><input type="checkbox" data-app-package="' + esc(item.packageName) + '" ' + (data.protection.blockedPackages.includes(item.packageName) ? "checked" : "") + '><span class="app-letter">' + esc(item.label.charAt(0).toUpperCase()) + '</span><span>' + esc(item.label) + '<small>' + esc(item.packageName) + '</small></span></label>').join("") + '</div>';
+}
+
 function routine() {
-  const tasks=taskList();
-  return '<section class="page-intro"><p class="eyebrow">PLANEAMENTO PESSOAL</p><h1>A sua rotina.</h1><p>Organize trabalho, estudo, leitura, corrida, descanso e tudo o que é importante.</p></section><div class="content-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">AGENDA DE HOJE</p><h3>Atividades</h3></div><span class="count-chip">'+tasks.filter(t=>t.done).length+'/'+tasks.length+'</span></div>'+(tasks.length?tasks.map(t=>'<div class="task-row"><span class="task-time">'+esc(t.time||"—")+'</span><button class="check '+(t.done?"checked":"")+'" data-task="'+t.id+'">'+(t.done?"✓":"")+'</button><div class="task-info"><b class="'+(t.done?"done-text":"")+'">'+esc(t.title)+'</b><small>'+esc(t.category||"Pessoal")+'</small></div><button class="icon-button" data-delete="'+t.id+'">×</button></div>').join(""):'<p class="muted">Sem atividades para hoje.</p>')+'</section><section class="panel"><p class="eyebrow">ADICIONAR À ROTINA</p><h3>Nova atividade</h3><form id="task-form" class="stack-form"><label>O que vai fazer?<input name="title" placeholder="Ex.: Estudar inglês" required maxlength="80"></label><div class="field-grid"><label>Horário<input name="time" type="time" value="19:00"></label><label>Categoria<select name="category"><option>Produtividade</option><option>Estudo</option><option>Saúde</option><option>Leitura</option><option>Trabalho</option><option>Descanso</option><option>Espiritualidade</option><option>Pessoal</option></select></label></div><label class="inline-check"><input type="checkbox" name="remind" checked> Lembrar-me desta atividade</label><button class="btn primary full">Adicionar atividade</button></form></section></div><section class="panel habit-panel"><p class="eyebrow">CONSISTÊNCIA</p><h3>Os seus hábitos</h3>'+data.habits.map(h=>habitRow(h)).join("")+'<form id="habit-form" class="inline-form"><input name="title" placeholder="Adicionar um novo hábito…" required maxlength="70"><button class="btn secondary">Adicionar</button></form></section>';
+  const tasks = tasksToday();
+  return '<section class="page-intro"><p class="eyebrow">PLANEAMENTO PESSOAL</p><h1>A sua rotina.</h1><p>Trabalho, estudo, leitura, corrida, descanso e tudo o que é importante.</p></section>' +
+    '<div class="content-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">AGENDA DE HOJE</p><h3>Atividades</h3></div><span class="time-chip">' + tasks.filter(t => t.done).length + '/' + tasks.length + '</span></div>' +
+    (tasks.length ? tasks.map(task => '<div class="task-row"><span class="task-time">' + esc(task.time || "—") + '</span><button class="check ' + (task.done ? "checked" : "") + '" data-task="' + task.id + '">' + (task.done ? "✓" : "") + '</button><div class="task-info"><b class="' + (task.done ? "done-text" : "") + '">' + esc(task.title) + '</b><small>' + esc(task.category || "Pessoal") + '</small></div><button class="icon-button" data-delete="' + task.id + '">×</button></div>').join("") : '<p class="muted">Sem atividades para hoje.</p>') + '</section>' +
+    '<section class="panel"><p class="eyebrow">ADICIONAR À ROTINA</p><h3>Nova atividade</h3><form id="task-form" class="stack-form"><label>O que vai fazer?<input name="title" placeholder="Ex.: Estudar inglês" required maxlength="80"></label><div class="field-grid"><label>Horário<input name="time" type="time" value="19:00"></label><label>Categoria<select name="category"><option>Produtividade</option><option>Estudo</option><option>Saúde</option><option>Leitura</option><option>Trabalho</option><option>Descanso</option><option>Espiritualidade</option><option>Pessoal</option></select></label></div><label class="check-line"><input type="checkbox" name="remind" checked> Lembrar-me desta atividade</label><button class="btn primary full">Adicionar atividade</button></form></section></div>' +
+    '<section class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">CONSISTÊNCIA</p><h3>Os seus hábitos</h3></div></div>' +
+    data.habits.map(habitRow).join("") +
+    '<form id="habit-form" class="inline-form"><input name="title" placeholder="Adicionar um novo hábito…" required maxlength="70"><button class="btn secondary">Adicionar</button></form></section>';
 }
+
 function focusPage() {
-  return '<section class="page-intro"><p class="eyebrow">CONCENTRAÇÃO SEM PRESSA</p><h1>Proteja o seu foco.</h1><p>Reserve um período para uma tarefa importante.</p></section><section class="focus-card"><p class="eyebrow">SESSÃO DE CONCENTRAÇÃO</p><div class="focus-clock" id="clock">'+clock(seconds)+'</div><p class="muted" id="focus-status">'+(timer?"Sessão em andamento":"Um período de cada vez.")+'</p><div class="focus-presets"><button data-min="15">15 min</button><button class="selected" data-min="25">25 min</button><button data-min="45">45 min</button><button data-min="60">60 min</button></div><div class="focus-actions"><button class="btn primary" id="start">'+(timer?"Continuar":"Começar sessão")+'</button><button class="btn secondary" id="reset">Reiniciar</button></div><p class="tiny muted">Esta versão controla a sessão dentro do LIFELOCK. Ainda não bloqueia outras aplicações do dispositivo.</p></section>';
+  return '<section class="page-intro"><p class="eyebrow">CONCENTRAÇÃO SEM PRESSA</p><h1>Proteja o seu foco.</h1><p>Reserve um período para uma tarefa importante.</p></section>' +
+    '<section class="focus-card"><div class="focus-mascot">' + mascot("medium", "focused") + '</div><p class="eyebrow">SESSÃO DE CONCENTRAÇÃO</p><div class="focus-clock" id="clock">' + clock(seconds) + '</div><p class="muted" id="focus-status">' + (focusTimer ? "Sessão em andamento" : "Um período de cada vez.") + '</p>' +
+    '<div class="focus-presets"><button data-min="15">15 min</button><button class="selected" data-min="25">25 min</button><button data-min="45">45 min</button><button data-min="60">60 min</button></div>' +
+    '<div class="focus-actions"><button class="btn primary" id="start-focus">' + (focusTimer ? "Pausar" : "Começar sessão") + '</button><button class="btn secondary" id="reset-focus">Reiniciar</button></div>' +
+    '<p class="tiny muted">O temporizador funciona dentro do LIFELOCK. O bloqueio de outras aplicações depende de o serviço nativo estar ativado.</p></section>';
 }
+
 function progress() {
-  const completed=data.habits.filter(h=>(h.doneDates||[]).includes(today())).length;
-  return '<section class="page-intro"><p class="eyebrow">EVOLUÇÃO, NÃO PERFEIÇÃO</p><h1>O seu progresso.</h1><p>Observe a sua consistência e ajuste o plano quando necessário.</p></section><section class="stat-grid"><article class="stat-card"><span class="stat-label">FOCO ACUMULADO</span><b>'+mins(data.focusMinutes)+'</b><small>'+(data.focusSessions||[]).length+' sessões concluídas</small></article><article class="stat-card"><span class="stat-label">HÁBITOS DE HOJE</span><b>'+completed+'/'+data.habits.length+'</b><small>Concluídos</small></article><article class="stat-card"><span class="stat-label">TEMPO POTENCIAL / MÊS</span><b>'+Math.round(Number(data.onboarding.screenHours||0)*30)+'h</b><small>Estimativa do questionário</small></article></section><section class="panel"><p class="eyebrow">COMPROMISSO PESSOAL</p><h3>Um dia de cada vez</h3><p class="muted">Escolha um compromisso realista para a sua rotina.</p><div class="commitment-row"><button class="btn secondary" data-commit="7">7 dias</button><button class="btn secondary" data-commit="30">30 dias</button><button class="btn secondary" data-commit="90">90 dias</button></div><p class="tiny muted">Compromisso atual: '+(data.settings.commitment||"Não definido")+' dias.</p></section><section class="panel"><p class="eyebrow">SESSÕES RECENTES</p><h3>Histórico de foco</h3>'+((data.focusSessions||[]).slice(-5).reverse().map(s=>'<div class="habit-row"><span>'+new Date(s.date).toLocaleDateString("pt-PT")+'</span><small>'+s.minutes+' minutos</small></div>').join("")||'<p class="muted">As sessões concluídas aparecerão aqui.</p>')+'</section>';
+  const completed = data.habits.filter(h => (h.doneDates || []).includes(today())).length;
+  const recovered = estimateRecoveredHours(Number(data.onboarding?.screenHours || 0), 30);
+  return '<section class="page-intro"><p class="eyebrow">EVOLUÇÃO, NÃO PERFEIÇÃO</p><h1>O seu progresso.</h1><p>Observe a sua consistência e ajuste o plano quando necessário.</p></section>' +
+    '<section class="stat-grid"><article class="stat-card"><span class="stat-label">FOCO ACUMULADO</span><b>' + minutesLabel(data.focusMinutes) + '</b><small>' + data.focusSessions.length + ' sessões concluídas</small></article><article class="stat-card"><span class="stat-label">HÁBITOS DE HOJE</span><b>' + completed + '/' + data.habits.length + '</b><small>Concluídos</small></article><article class="stat-card"><span class="stat-label">TEMPO POTENCIAL / MÊS</span><b>' + recovered + 'h</b><small>Estimativa das respostas iniciais</small></article></section>' +
+    '<section class="panel"><p class="eyebrow">COMPROMISSO PESSOAL</p><h3>Um dia de cada vez</h3><p class="muted">Escolha um compromisso realista para a sua rotina.</p><div class="button-row"><button class="btn secondary" data-commit="7">7 dias</button><button class="btn secondary" data-commit="30">30 dias</button><button class="btn secondary" data-commit="90">90 dias</button></div><p class="tiny muted">Compromisso atual: ' + (data.settings.commitment || "Não definido") + ' dias.</p></section>' +
+    '<section class="panel"><p class="eyebrow">SESSÕES RECENTES</p><h3>Histórico de foco</h3>' +
+    (data.focusSessions.slice(-6).reverse().map(s => '<div class="habit-row"><span>' + new Date(s.date).toLocaleDateString("pt-PT") + '</span><small>' + s.minutes + ' minutos</small></div>').join("") || '<p class="muted">As sessões concluídas aparecerão aqui.</p>') + '</section>';
 }
-function settings() {
-  return '<section class="page-intro"><p class="eyebrow">A SUA CONTA E AS SUAS REGRAS</p><h1>Definições.</h1><p>Altere o seu plano e escolha os horários.</p></section><section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake" type="time" value="'+esc(data.settings.wake||"06:30")+'"></label><label>Hora de dormir<input id="sleep" type="time" value="'+esc(data.settings.sleep||"22:30")+'"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section><section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Ative as notificações para receber lembretes das atividades que adicionou. No Android, o LIFELOCK pode programar notificações locais para os horários escolhidos.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section><section class="panel"><p class="eyebrow">PROTEÇÃO DO DISPOSITIVO</p><h3>Bloqueio de aplicações e sites</h3><p class="muted">O painel organiza horários e objetivos. O bloqueio efetivo de outras aplicações, navegação e conteúdo adulto exige componentes nativos e permissões específicas. Ainda não está ativo nesta versão.</p><div class="notice">Não considere o LIFELOCK uma proteção completa contra pornografia até o módulo nativo ser desenvolvido e testado.</div></section><section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sincronização é feita na sua conta LIFELOCK.</p><button class="btn secondary" id="export">Exportar os meus dados</button></section>';
+
+function settingsPage() {
+  return '<section class="page-intro"><p class="eyebrow">A SUA CONTA E AS SUAS REGRAS</p><h1>Definições.</h1><p>Altere a sua rotina, notificações e dados da conta.</p></section>' +
+    '<section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake-time" type="time" value="' + esc(data.settings.wake) + '"></label><label>Hora de dormir<input id="sleep-time" type="time" value="' + esc(data.settings.sleep) + '"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section>' +
+    '<section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Receba avisos nos horários que definiu para as suas tarefas.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section>' +
+    '<section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sua conta sincroniza os seus hábitos e definições com o Supabase. Não guardamos palavras-passe no LIFELOCK.</p><button class="btn secondary" id="export-data">Exportar os meus dados</button></section>' +
+    '<section class="panel"><p class="eyebrow">SOBRE A PROTEÇÃO</p><h3>Limites importantes</h3><p class="muted">O filtro DNS bloqueia domínios adultos conhecidos, mas não classifica todos os vídeos ou imagens dentro de redes sociais. O bloqueio de aplicações depende da permissão de acessibilidade e pode ser desativado nas definições do Android. A remoção total exige gestão do dispositivo.</p></section>';
 }
+
 function render() {
-  if(!user) return auth();
-  if(!data.onboarding) return onboarding();
-  const content=tab==="routine"?routine():tab==="focus"?focusPage():tab==="progress"?progress():tab==="settings"?settings():home();
-  layout(content); bind();
+  if (!user) return auth();
+  if (!data.onboarding?.completed) return renderOnboarding();
+  const pages = {
+    home,
+    protection: protectionPage,
+    routine,
+    focus: focusPage,
+    progress,
+    settings: settingsPage
+  };
+  layout((pages[tab] || home)());
+  bind();
 }
+
 function bind() {
-  document.querySelectorAll("[data-habit]").forEach(b=>b.addEventListener("click",async()=>{const h=data.habits.find(x=>x.id===b.dataset.habit);h.doneDates=h.doneDates||[];h.doneDates=h.doneDates.includes(today())?h.doneDates.filter(d=>d!==today()):h.doneDates.concat(today());await save();render();}));
-  document.querySelectorAll("[data-task]").forEach(b=>b.addEventListener("click",async()=>{const t=data.tasks.find(x=>x.id===b.dataset.task);t.done=!t.done;await save();render();}));
-  document.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",async()=>{data.tasks=data.tasks.filter(t=>t.id!==b.dataset.delete);await save();render();}));
-  document.querySelector("#task-form")?.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const task={id:crypto.randomUUID(),title:f.get("title").trim(),time:f.get("time"),category:f.get("category"),date:today(),done:false,remind:f.has("remind")};data.tasks.push(task);await save();await scheduleTaskReminder(task);render();});
-  document.querySelector("#habit-form")?.addEventListener("submit",async e=>{e.preventDefault();const title=new FormData(e.currentTarget).get("title").trim();if(title){data.habits.push({id:crypto.randomUUID(),title:title,doneDates:[]});await save();render();}});
-  document.querySelectorAll("[data-min]").forEach(b=>b.addEventListener("click",()=>{seconds=Number(b.dataset.min)*60;document.querySelector("#clock").textContent=clock(seconds);document.querySelectorAll("[data-min]").forEach(x=>x.classList.toggle("selected",x===b));}));
-  document.querySelector("#start")?.addEventListener("click",()=>{if(timer){clearInterval(timer);timer=null;document.querySelector("#focus-status").textContent="Sessão pausada";document.querySelector("#start").textContent="Continuar";return;}document.querySelector("#start").textContent="Pausar";document.querySelector("#focus-status").textContent="Concentre-se numa tarefa de cada vez.";timer=setInterval(async()=>{seconds--;const el=document.querySelector("#clock");if(el)el.textContent=clock(seconds);if(seconds<=0){clearInterval(timer);timer=null;const n=Number(document.querySelector(".focus-presets .selected")?.dataset.min||25);data.focusMinutes+=n;data.focusSessions.push({date:new Date().toISOString(),minutes:n});seconds=1500;await save();notice("Sessão concluída","Bom trabalho. Faça uma pausa.");render();}},1000);});
-  document.querySelector("#reset")?.addEventListener("click",()=>{clearInterval(timer);timer=null;seconds=1500;document.querySelector("#clock").textContent="25:00";document.querySelector("#start").textContent="Começar sessão";});
-  document.querySelectorAll("[data-commit]").forEach(b=>b.addEventListener("click",async()=>{data.settings.commitment=Number(b.dataset.commit);await save();render();}));
-  document.querySelector("#save-settings")?.addEventListener("click",async()=>{data.settings.wake=document.querySelector("#wake").value;data.settings.sleep=document.querySelector("#sleep").value;await save();notice("Horários guardados","A rotina base foi atualizada.");});
-  document.querySelector("#enable-notifications")?.addEventListener("click",async()=>{try{const granted=await requestReminderPermission();if(granted){await restoreTaskReminders();notice("Notificações ativadas","Os lembretes pendentes foram programados.");}else alert("A permissão de notificações não foi concedida nas definições do dispositivo.");}catch(err){alert("Não foi possível ativar notificações: "+err.message);}});
-  document.querySelector("#export")?.addEventListener("click",()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="lifelock-dados.json";a.click();URL.revokeObjectURL(a.href);});
+  document.querySelectorAll("[data-habit]").forEach(button => button.addEventListener("click", async () => {
+    const habit = data.habits.find(item => item.id === button.dataset.habit);
+    if (!habit) return;
+    habit.doneDates = habit.doneDates || [];
+    habit.doneDates = habit.doneDates.includes(today()) ? habit.doneDates.filter(day => day !== today()) : habit.doneDates.concat(today());
+    await save();
+    render();
+  }));
+  document.querySelectorAll("[data-task]").forEach(button => button.addEventListener("click", async () => {
+    const task = data.tasks.find(item => item.id === button.dataset.task);
+    if (!task) return;
+    task.done = !task.done;
+    await save();
+    render();
+  }));
+  document.querySelectorAll("[data-delete]").forEach(button => button.addEventListener("click", async () => {
+    data.tasks = data.tasks.filter(task => task.id !== button.dataset.delete);
+    await save();
+    render();
+  }));
+
+  document.querySelector("#task-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const task = {
+      id: crypto.randomUUID(),
+      title: String(form.get("title")).trim(),
+      time: String(form.get("time") || ""),
+      category: String(form.get("category") || "Pessoal"),
+      date: today(),
+      done: false,
+      remind: form.has("remind")
+    };
+    data.tasks.push(task);
+    await save();
+    if (task.remind) {
+      const granted = await requestReminderPermission();
+      if (granted) await scheduleTaskReminder(task);
+    }
+    render();
+  });
+
+  document.querySelector("#habit-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const title = String(new FormData(event.currentTarget).get("title")).trim();
+    if (!title) return;
+    data.habits.push({ id: crypto.randomUUID(), title, doneDates: [] });
+    await save();
+    render();
+  });
+
+  document.querySelectorAll("[data-min]").forEach(button => button.addEventListener("click", () => {
+    seconds = Number(button.dataset.min) * 60;
+    document.querySelector("#clock").textContent = clock(seconds);
+    document.querySelectorAll("[data-min]").forEach(item => item.classList.toggle("selected", item === button));
+  }));
+  document.querySelector("#start-focus")?.addEventListener("click", () => {
+    if (focusTimer) {
+      clearInterval(focusTimer);
+      focusTimer = null;
+      document.querySelector("#focus-status").textContent = "Sessão pausada";
+      document.querySelector("#start-focus").textContent = "Continuar";
+      return;
+    }
+    document.querySelector("#start-focus").textContent = "Pausar";
+    document.querySelector("#focus-status").textContent = "Concentre-se numa tarefa de cada vez.";
+    focusTimer = setInterval(async () => {
+      seconds -= 1;
+      const clockElement = document.querySelector("#clock");
+      if (clockElement) clockElement.textContent = clock(seconds);
+      if (seconds <= 0) {
+        clearInterval(focusTimer);
+        focusTimer = null;
+        const selected = Number(document.querySelector(".focus-presets .selected")?.dataset.min || 25);
+        data.focusMinutes += selected;
+        data.focusSessions.push({ date: new Date().toISOString(), minutes: selected });
+        seconds = 1500;
+        await save();
+        toast("Sessão concluída", "Bom trabalho. Faça uma pausa.");
+        render();
+      }
+    }, 1000);
+  });
+  document.querySelector("#reset-focus")?.addEventListener("click", () => {
+    clearInterval(focusTimer);
+    focusTimer = null;
+    seconds = 1500;
+    document.querySelector("#clock").textContent = "25:00";
+    document.querySelector("#start-focus").textContent = "Começar sessão";
+  });
+
+  document.querySelectorAll("[data-commit]").forEach(button => button.addEventListener("click", async () => {
+    data.settings.commitment = Number(button.dataset.commit);
+    await save();
+    render();
+  }));
+
+  document.querySelector("#save-settings")?.addEventListener("click", async () => {
+    data.settings.wake = document.querySelector("#wake-time").value;
+    data.settings.sleep = document.querySelector("#sleep-time").value;
+    await save();
+    toast("Horários guardados", "A sua rotina base foi atualizada.");
+  });
+
+  document.querySelector("#enable-notifications")?.addEventListener("click", async () => {
+    try {
+      const granted = await requestReminderPermission();
+      if (granted) {
+        await restoreTaskReminders();
+        toast("Notificações ativadas", "Os lembretes pendentes foram programados.");
+      } else toast("Permissão não concedida", "Ative as notificações nas definições do dispositivo.");
+    } catch (error) { toast("Erro nas notificações", error.message); }
+  });
+
+  document.querySelector("#export-data")?.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "lifelock-dados.json";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  });
+
+  document.querySelector("#toggle-adult")?.addEventListener("click", async () => {
+    if (nativeStatus.vpnRunning) return stopAdultFilter();
+    await requestVpnAndStart();
+  });
+
+  document.querySelector("#app-blocking-toggle")?.addEventListener("change", async event => {
+    data.protection.appBlockingEnabled = event.target.checked;
+    await syncNativeRules();
+    await save();
+    if (event.target.checked && !nativeStatus.accessibilityEnabled) {
+      toast("Falta uma permissão", "Ative o serviço de acessibilidade para bloquear aplicações.");
+    }
+    render();
+  });
+
+  document.querySelector("#setup-accessibility")?.addEventListener("click", () => openAndroidSetting("openAccessibilitySettings"));
+  document.querySelector("#setup-usage")?.addEventListener("click", () => openAndroidSetting("openUsageAccessSettings"));
+  document.querySelector("#setup-battery")?.addEventListener("click", () => openAndroidSetting("openBatterySettings"));
+
+  document.querySelector("#load-apps")?.addEventListener("click", async () => {
+    if (!isNative) return toast("Disponível no Android", "A lista de aplicações só pode ser consultada no APK.");
+    try {
+      const result = await NativeProtection.getInstalledApps();
+      installedApps = result.apps || [];
+      const target = document.querySelector("#installed-apps");
+      if (target) target.innerHTML = renderInstalledApps();
+    } catch (error) { toast("Não foi possível carregar as aplicações", error.message); }
+  });
+
+  document.querySelector("#save-protection")?.addEventListener("click", async () => {
+    data.protection.schedule.start = document.querySelector("#schedule-start").value || "22:00";
+    data.protection.schedule.end = document.querySelector("#schedule-end").value || "06:30";
+    data.protection.schedule.days = [...document.querySelectorAll(".schedule-day:checked")].map(input => Number(input.value));
+    data.protection.strictMode = document.querySelector("#strict-toggle").checked;
+    data.protection.blockedPackages = [...document.querySelectorAll("[data-app-package]:checked")].map(input => input.dataset.appPackage);
+    data.protection.allowedPackages = [
+      "com.android.phone", "com.android.server.telecom", "com.android.dialer",
+      "com.google.android.dialer", "com.android.contacts", "com.android.mms",
+      "com.google.android.apps.messaging", "com.android.emergency"
+    ];
+    await syncNativeRules();
+    await save();
+    await refreshNativeStatus();
+    toast("Regras guardadas", "O bloqueador utilizará os horários e aplicações selecionados.");
+    render();
+  });
+
+  document.querySelector("#domain-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const domain = normalizeDomain(form.get("domain"));
+    if (!domain || !domain.includes(".")) return toast("Domínio inválido", "Introduza um domínio como exemplo.com.");
+    if (!data.protection.customDomains.includes(domain)) data.protection.customDomains.push(domain);
+    await syncNativeRules();
+    await save();
+    render();
+  });
+  document.querySelectorAll("[data-remove-domain]").forEach(button => button.addEventListener("click", async () => {
+    data.protection.customDomains = data.protection.customDomains.filter(domain => domain !== button.dataset.removeDomain);
+    await syncNativeRules();
+    await save();
+    render();
+  }));
 }
-supabase.auth.getSession().then(async r=>{user=r.data.session?.user||null;if(user){await load();render();}else auth();});
-supabase.auth.onAuthStateChange(async(event,session)=>{if(event==="SIGNED_IN"&&session?.user&&!user){user=session.user;await load();render();}if(event==="SIGNED_OUT"){user=null;data=fresh();auth();}});
-if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+
+supabase.auth.getSession().then(async result => {
+  user = result.data.session?.user || null;
+  if (user) {
+    await load();
+    await refreshNativeStatus();
+    render();
+  } else auth();
+});
+supabase.auth.onAuthStateChange(async (event, session) => {
+  if (event === "SIGNED_IN" && session?.user && (!user || user.id !== session.user.id)) {
+    user = session.user;
+    await load();
+    await refreshNativeStatus();
+    render();
+  }
+  if (event === "SIGNED_OUT") {
+    user = null;
+    data = fresh();
+    authMode = "login";
+    auth();
+  }
+});
+window.addEventListener("focus", async () => {
+  if (user && isNative) {
+    await refreshNativeStatus();
+    if (tab === "protection") render();
+  }
+});
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
