@@ -313,6 +313,7 @@ function partnerSection() {
       (ownerLink.status === "pending" ? '<div class="partner-code"><span>' + esc(ownerLink.invite_code) + '</span><button class="btn secondary" id="copy-partner-code">Copiar código</button></div>' : '<span class="status-pill on">LIGADO</span>') +
       '<button class="text-button" id="remove-partner-link">Remover ligação</button></div>' :
       '<form id="partner-invite-form" class="stack-form"><label>E-mail do parceiro<input name="partnerEmail" type="email" placeholder="pessoa@email.com" required></label><button class="btn primary">Criar convite</button></form>') +
+    (acceptedPartnerLinks.length ? '<div class="partner-subsection"><b>É parceiro de responsabilidade de outra conta</b><div class="partner-link-card"><span>Ligação ativa</span><span class="status-pill on">LIGADO</span></div></div>' : '') +
     (partnerInvites.length ? '<div class="partner-subsection"><b>Convites recebidos</b>' + partnerInvites.map(invite => '<div class="partner-link-card"><div><b>Convite de responsabilidade</b><small>Enviado por ' + esc(invite.partner_email) + '</small></div><button class="btn secondary" data-accept-invite="' + esc(invite.invite_code) + '">Aceitar</button></div>').join("") + '</div>' : '') +
     '<div class="partner-subsection"><b>Tem um código de convite?</b><form id="partner-claim-form" class="inline-form"><input name="inviteCode" placeholder="Código de convite" maxlength="12" required><button class="btn secondary">Ligar conta</button></form></div>' +
     (partnerPendingRequests.length ? '<div class="partner-subsection"><b>Pedidos à sua espera</b>' + partnerPendingRequests.map(request => '<div class="partner-request"><span><b>Pedido de alteração</b><small>' + new Date(request.created_at).toLocaleString("pt-PT") + '</small></span><div><button class="btn success" data-partner-approve="' + request.id + '">Aprovar</button><button class="btn danger" data-partner-deny="' + request.id + '">Recusar</button></div></div>').join("") + '</div>' : '') +
@@ -522,7 +523,7 @@ function layout(content) {
     content + '<footer class="app-footer">LIFELOCK · Gratuito · Os seus dados pertencem-lhe</footer></main>' +
     '<nav class="mobile-nav">' + navItem("home", "Início", "⌂") + navItem("protection", "Proteção", "⬡") + navItem("routine", "Rotina", "▦") + navItem("focus", "Foco", "◎") + navItem("settings", "Perfil", "⚙") + '</nav></div>';
 
-  document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", async () => {
     tab = button.dataset.tab;
     if (tab === "settings" || tab === "protection") await loadPartnerData();
     render();
@@ -879,10 +880,9 @@ supabase.auth.onAuthStateChange(async (event, session) => {
   }
 });
 window.addEventListener("focus", async () => {
-  if (user && isNative) {
-    await refreshNativeStatus();
-    if (tab === "protection") render();
-  }
+  if (user && isNative) await refreshNativeStatus();
+  if (user && (tab === "protection" || tab === "settings")) await loadPartnerData();
+  if (user && (tab === "protection" || tab === "settings")) render();
 });
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
