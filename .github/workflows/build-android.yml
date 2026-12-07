@@ -1,10 +1,10 @@
-name: Build LIFELOCK Android APK
+name: Build and release LIFELOCK Android
 on:
   workflow_dispatch:
   push:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: lifelock-android-build
   cancel-in-progress: true
@@ -25,19 +25,32 @@ jobs:
           java-version: '21'
       - name: Install dependencies
         run: npm install
+      - name: Run core tests
+        run: npm test
       - name: Build web app
         run: npm run build
       - name: Create Android project
         run: npx cap add android
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Install native protection services
+        run: npm run android:install-native
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew --no-daemon assembleDebug
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lifelock-debug-apk
+          name: lifelock-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish APK release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lifelock-android-${{ github.run_number }}
+          name: LIFELOCK Android build ${{ github.run_number }}
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          draft: false
+          prerelease: true
