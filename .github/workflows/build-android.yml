@@ -37,7 +37,13 @@ jobs:
         run: npm run android:install-native
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon assembleDebug && exit 0
+            echo "Gradle download/build attempt $attempt failed; retrying after 20 seconds."
+            sleep 20
+          done
+          exit 1
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
