@@ -9,5 +9,7 @@ contextBridge.exposeInMainWorld("lifelockWindows", {
   stopAdultFilter: () => ipcRenderer.invoke("windows:stopAdultFilter"),
   openUsageAccessSettings: () => ipcRenderer.invoke("windows:openUsageAccessSettings"),
   openAccessibilitySettings: () => ipcRenderer.invoke("windows:openAccessibilitySettings"),
-  openBatterySettings: () => ipcRenderer.invoke("windows:openBatterySettings")
+  openBatterySettings: () => ipcRenderer.invoke("windows:openBatterySettings"),
+  completeWakeCheckin: method => ipcRenderer.invoke("windows:completeWakeCheckin", method),
+  onWakeCheckin: callback => ipcRenderer.on("wake-checkin-required", (_, payload) => callback(payload))
 });
