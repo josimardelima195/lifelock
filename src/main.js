@@ -26,7 +26,9 @@ const fresh = () => ({
     blockedPackages: [],
     allowedPackages: [],
     customDomains: [],
-    schedule: { enabled: true, start: "22:00", end: "06:30", days: [0,1,2,3,4,5,6] }
+    schedule: { enabled: true, start: "22:00", end: "06:30", days: [0,1,2,3,4,5,6] },
+    wakeCheckinEnabled: false,
+    wakePhotoRequired: false
   }
 });
 let data = fresh();
@@ -189,7 +191,10 @@ async function syncNativeRules() {
       blockedPackages: data.protection.blockedPackages,
       allowedPackages: data.protection.allowedPackages,
       customDomains: data.protection.customDomains,
-      schedule: data.protection.schedule
+      schedule: data.protection.schedule,
+      wakeTime: data.settings.wake,
+      wakeCheckinEnabled: data.protection.wakeCheckinEnabled,
+      wakePhotoRequired: data.protection.wakePhotoRequired
     });
   } catch (error) {
     toast("Não foi possível sincronizar", error.message || "Verifique as permissões.");
@@ -453,7 +458,9 @@ function renderOnboarding() {
       '<label>Início do período de foco<input name="start" type="time" value="' + esc(data.protection.schedule.start) + '"></label>' +
       '<label>Fim do período de foco<input name="end" type="time" value="' + esc(data.protection.schedule.end) + '"></label></div>' +
       '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" name="day" value="' + day.id + '" ' + (data.protection.schedule.days.includes(day.id) ? "checked" : "checked") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
-      '<label class="switch-row"><span><b>Modo rigoroso</b><small>Evita alterações às regras durante o período definido</small></span><input type="checkbox" name="strict" ' + (data.protection.strictMode ? "checked" : "") + '><i></i></label>';
+      '<label class="switch-row"><span><b>Modo rigoroso</b><small>Evita alterações às regras durante o período definido</small></span><input type="checkbox" name="strict" ' + (data.protection.strictMode ? "checked" : "") + '><i></i></label>' +
+      '<label class="switch-row"><span><b>Check-in no primeiro desbloqueio</b><small>Depois da hora de acordar, confirme que já se levantou.</small></span><input type="checkbox" name="wakeCheckin" ' + (data.protection.wakeCheckinEnabled ? "checked" : "") + '><i></i></label>' +
+      '<label class="switch-row"><span><b>Exigir fotografia</b><small>Peça uma fotografia de comprovação em vez de confirmação manual.</small></span><input type="checkbox" name="wakePhotoRequired" ' + (data.protection.wakePhotoRequired ? "checked" : "") + '><i></i></label>';
   } else {
     body = '<div class="onboard-visual">' + mascot("medium") + '<div><p class="eyebrow">PASSO 3 DE 3</p><h1>Ative a proteção<br><em>no dispositivo.</em></h1><p class="muted">O Android pede autorização explícita para filtrar DNS e identificar aplicações bloqueadas. Ative apenas o que deseja utilizar.</p></div></div>' +
       (isNative ? '<div class="permission-list">' +
@@ -485,6 +492,8 @@ function renderOnboarding() {
       data.protection.schedule.end = document.querySelector('[name="end"]').value || "06:30";
       data.protection.schedule.days = [...document.querySelectorAll('[name="day"]:checked')].map(input => Number(input.value));
       data.protection.strictMode = document.querySelector('[name="strict"]').checked;
+      data.protection.wakeCheckinEnabled = document.querySelector('[name="wakeCheckin"]').checked;
+      data.protection.wakePhotoRequired = document.querySelector('[name="wakePhotoRequired"]').checked;
       onboardingStep = 2;
       await save();
       await refreshNativeStatus();
@@ -598,6 +607,7 @@ function protectionPage() {
     '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.") + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
     '<div class="button-row"><button class="btn secondary" id="load-apps">Escolher aplicações</button><button class="btn secondary" id="setup-accessibility">' + (accessReady ? "Ver permissão" : "Ativar acessibilidade") + '</button></div>' +
     '<div id="installed-apps" class="installed-apps">' + (installedApps.length ? renderInstalledApps() : '<p class="tiny muted">Carregue a lista para selecionar Instagram, TikTok, jogos e outras aplicações.</p>') + '</div></section></div>' +
+    '<section class="panel"><p class="eyebrow">DESPERTAR COM INTENÇÃO</p><h3>Check-in ao acordar</h3><p class="muted">No primeiro desbloqueio depois da hora de acordar, o LIFELOCK pode pedir uma confirmação ou uma fotografia antes de permitir continuar.</p><label class="switch-row"><span><b>Ativar check-in de despertar</b><small>Usa o serviço de acessibilidade e a hora de acordar definida.</small></span><input id="wake-checkin-toggle" type="checkbox" ' + (p.wakeCheckinEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label><label class="switch-row"><span><b>Exigir fotografia</b><small>Abre a câmara do dispositivo; o LIFELOCK não analisa nem valida a imagem.</small></span><input id="wake-photo-toggle" type="checkbox" ' + (p.wakePhotoRequired ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label></section>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">HORÁRIOS E DISCIPLINA</p><h3>Quando bloquear?</h3></div><span class="time-chip">' + esc(p.schedule.start) + ' – ' + esc(p.schedule.end) + '</span></div>' +
     '<label class="switch-row"><span><b>Ativar horário de bloqueio</b><small>Quando desligado, o bloqueador de aplicações fica inativo.</small></span><input id="schedule-enabled" type="checkbox" ' + (p.schedule.enabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
     '<div class="field-grid"><label>Início do bloqueio<input id="schedule-start" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.start) + '"></label><label>Fim do bloqueio<input id="schedule-end" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.end) + '"></label></div>' +
@@ -838,6 +848,8 @@ function bind() {
     data.protection.schedule.end = document.querySelector("#schedule-end").value || "06:30";
     data.protection.schedule.days = [...document.querySelectorAll(".schedule-day:checked")].map(input => Number(input.value));
     data.protection.strictMode = document.querySelector("#strict-toggle").checked;
+    data.protection.wakeCheckinEnabled = document.querySelector("#wake-checkin-toggle").checked;
+    data.protection.wakePhotoRequired = document.querySelector("#wake-photo-toggle").checked;
     data.protection.blockedPackages = [...document.querySelectorAll("[data-app-package]:checked")].map(input => input.dataset.appPackage);
     data.protection.allowedPackages = [
       "com.android.phone", "com.android.server.telecom", "com.android.dialer",
