@@ -94,7 +94,7 @@ public class WakeCheckinActivity extends Activity {
 
         TextView note = new TextView(this);
         note.setText(photoRequired
-            ? "A fotografia é uma confirmação pessoal; o LIFELOCK não faz reconhecimento facial nem valida automaticamente o conteúdo."
+            ? "A fotografia é uma confirmação pessoal; o LIFELOCK não a envia nem valida automaticamente o conteúdo."
             : "Este check-in é um compromisso consigo. As chamadas e mensagens essenciais continuam disponíveis.");
         note.setTextColor(Color.rgb(130, 151, 174));
         note.setTextSize(11);
@@ -115,6 +115,9 @@ public class WakeCheckinActivity extends Activity {
             return;
         }
         try {
+            getSharedPreferences("lifelock_protection", MODE_PRIVATE).edit()
+                .putLong("wakeCameraActiveUntil", System.currentTimeMillis() + 120000L)
+                .apply();
             startActivityForResult(camera, PHOTO_REQUEST);
         } catch (Exception error) {
             Toast.makeText(this, "Não foi possível abrir a câmara.", Toast.LENGTH_LONG).show();
@@ -124,7 +127,11 @@ public class WakeCheckinActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PHOTO_REQUEST && resultCode == RESULT_OK) complete("photo");
+        if (requestCode == PHOTO_REQUEST) {
+            getSharedPreferences("lifelock_protection", MODE_PRIVATE).edit().remove("wakeCameraActiveUntil").apply();
+            if (resultCode == RESULT_OK) complete("photo");
+            else Toast.makeText(this, "A fotografia não foi concluída. Tente novamente.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void complete(String method) {
@@ -132,6 +139,7 @@ public class WakeCheckinActivity extends Activity {
         getSharedPreferences("lifelock_protection", MODE_PRIVATE).edit()
             .putString("wakeCheckinDate", date)
             .putString("wakeCheckinMethod", method)
+            .remove("wakeCameraActiveUntil")
             .apply();
         Toast.makeText(this, "Check-in concluído. Bom dia!", Toast.LENGTH_SHORT).show();
         finish();
