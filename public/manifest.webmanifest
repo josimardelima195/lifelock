@@ -1,10 +1,17 @@
 {
-  "name": "LIFELOCK — Recupere o seu tempo",
+  "name": "LIFELOCK — Proteja o seu tempo",
   "short_name": "LIFELOCK",
-  "description": "Proteção digital, hábitos e foco.",
+  "description": "Bloqueio de conteúdos adultos e aplicações, foco e hábitos.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0c1422",
-  "theme_color": "#101b2d",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "background_color": "#0c1726",
+  "theme_color": "#10233b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
