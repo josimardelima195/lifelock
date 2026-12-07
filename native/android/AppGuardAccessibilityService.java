@@ -65,7 +65,12 @@ public class AppGuardAccessibilityService extends AccessibilityService {
             packageName.equals("com.android.deskclock") ||
             packageName.equals("com.samsung.android.app.clockpackage") ||
             packageName.equals("com.huawei.deskclock") ||
-            packageName.equals("com.android.alarmclock");
+            packageName.equals("com.android.alarmclock") ||
+            packageName.equals("com.android.camera2") ||
+            packageName.equals("com.google.android.GoogleCamera") ||
+            packageName.equals("com.sec.android.app.camera") ||
+            packageName.equals("com.huawei.camera") ||
+            packageName.equals("com.oppo.camera");
     }
 
     private boolean isAllowed(String packageName, SharedPreferences prefs) {
@@ -74,6 +79,7 @@ public class AppGuardAccessibilityService extends AccessibilityService {
 
     private boolean isWakeCheckinRequired(SharedPreferences prefs) {
         if (!prefs.getBoolean("wakeCheckinEnabled", false)) return false;
+        if (System.currentTimeMillis() < prefs.getLong("wakeCameraActiveUntil", 0L)) return false;
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
         if (today.equals(prefs.getString("wakeCheckinDate", ""))) return false;
         String wake = prefs.getString("wakeTime", "06:30");
