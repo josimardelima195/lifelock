@@ -93,6 +93,19 @@ const today = () => {
 };
 const clock = value => String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0");
 const minutesLabel = value => Math.floor(value / 60) ? Math.floor(value / 60) + "h " + (value % 60) + "min" : value + "min";
+function isScheduleActiveNow(schedule) {
+  if (!schedule || !schedule.enabled) return false;
+  const now = new Date();
+  const current = now.getHours() * 60 + now.getMinutes();
+  const parse = value => { const parts = String(value || "00:00").split(":").map(Number); return (parts[0] || 0) * 60 + (parts[1] || 0); };
+  const start = parse(schedule.start), end = parse(schedule.end), todayIndex = now.getDay(), previousIndex = (todayIndex + 6) % 7;
+  const days = schedule.days || [0,1,2,3,4,5,6];
+  if (start === end) return days.includes(todayIndex);
+  if (start < end) return days.includes(todayIndex) && current >= start && current < end;
+  if (current >= start) return days.includes(todayIndex);
+  if (current < end) return days.includes(previousIndex);
+  return false;
+}
 const profileName = () => data.onboarding?.name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Olá";
 const toast = (title, message) => {
   let el = document.querySelector("#toast");
@@ -568,7 +581,7 @@ function protectionPage() {
   const p = data.protection;
   const days = p.schedule.days || [];
   const partnerApproved = ownerUnlockRequests.some(request => request.status === "approved" && request.resolved_at && Date.now() - new Date(request.resolved_at).getTime() < 10 * 60 * 1000);
-  const strictLocked = !!p.strictMode && !!p.schedule.enabled && isWithinWindow(p.schedule.start, p.schedule.end) && !partnerApproved;
+  const strictLocked = !!p.strictMode && isScheduleActiveNow(p.schedule) && !partnerApproved;
   const nativeReady = isNative;
   const adultReady = !!nativeStatus.vpnRunning;
   const accessReady = !!nativeStatus.accessibilityEnabled;
@@ -586,13 +599,13 @@ function protectionPage() {
     '<div class="button-row"><button class="btn secondary" id="load-apps">Escolher aplicações</button><button class="btn secondary" id="setup-accessibility">' + (accessReady ? "Ver permissão" : "Ativar acessibilidade") + '</button></div>' +
     '<div id="installed-apps" class="installed-apps">' + (installedApps.length ? renderInstalledApps() : '<p class="tiny muted">Carregue a lista para selecionar Instagram, TikTok, jogos e outras aplicações.</p>') + '</div></section></div>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">HORÁRIOS E DISCIPLINA</p><h3>Quando bloquear?</h3></div><span class="time-chip">' + esc(p.schedule.start) + ' – ' + esc(p.schedule.end) + '</span></div>' +
-    '<label class="switch-row"><span><b>Ativar horário de bloqueio</b><small>Quando desligado, o bloqueador de aplicações fica inativo.</small></span><input id="schedule-enabled" type="checkbox" ' + (p.schedule.enabled ? "checked" : "") + '><i></i></label>' +
+    '<label class="switch-row"><span><b>Ativar horário de bloqueio</b><small>Quando desligado, o bloqueador de aplicações fica inativo.</small></span><input id="schedule-enabled" type="checkbox" ' + (p.schedule.enabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
     '<div class="field-grid"><label>Início do bloqueio<input id="schedule-start" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.start) + '"></label><label>Fim do bloqueio<input id="schedule-end" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.end) + '"></label></div>' +
     '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" class="schedule-day" ' + (strictLocked ? "disabled" : "") + ' value="' + day.id + '" ' + (days.includes(day.id) ? "checked" : "") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
     '<label class="switch-row"><span><b>Modo rigoroso</b><small>Durante o horário, impede alterações às regras dentro do LIFELOCK.</small></span><input id="strict-toggle" type="checkbox" ' + (p.strictMode ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
     '<div class="button-row"><button class="btn primary" id="save-protection" ' + (strictLocked ? "disabled" : "") + '>Guardar regras</button><button class="btn secondary" id="setup-usage">' + (usageReady ? "Acesso de utilização ativo" : "Ativar estatísticas de uso") + '</button><button class="btn secondary" id="setup-battery">Otimizar funcionamento</button></div></section>' +
-    '<section class="panel"><p class="eyebrow">EXCEÇÕES E LISTA PERSONALIZADA</p><h3>Sites que deseja bloquear</h3><form id="domain-form" class="inline-form"><input name="domain" placeholder="Ex.: exemplo.com" required><button class="btn secondary">Adicionar</button></form>' +
-    '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover">×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
+    '<section class="panel"><p class="eyebrow">EXCEÇÕES E LISTA PERSONALIZADA</p><h3>Sites que deseja bloquear</h3><form id="domain-form" class="inline-form"><input name="domain" placeholder="Ex.: exemplo.com" required ' + (strictLocked ? "disabled" : "") + '><button class="btn secondary" ' + (strictLocked ? "disabled" : "") + '>Adicionar</button></form>' +
+    '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover" ' + (strictLocked ? "disabled" : "") + '>×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
     '<div class="emergency-note"><b>Exceções essenciais protegidas</b><small>Chamadas telefónicas, SMS e aplicações de emergência permanecem permitidas pelo bloqueador de aplicações.</small></div></section>' +
     (!nativeReady ? '<div class="notice">Está na versão web. O bloqueio de aplicações e a VPN de filtragem só funcionam no APK Android.</div>' : '') +
     (strictLocked ? '<div class="notice">Modo rigoroso ativo: as regras não podem ser alteradas dentro do LIFELOCK até terminar este horário.</div>' + (ownedPartnerLink?.status === "accepted" ? '<button class="btn secondary" id="request-partner-approval">Pedir aprovação ao parceiro</button>' : '') : '') +
@@ -601,7 +614,8 @@ function protectionPage() {
 
 function renderInstalledApps() {
   if (!installedApps.length) return '<p class="tiny muted">Nenhuma aplicação disponível.</p>';
-  return '<div class="app-list">' + installedApps.map(item => '<label class="app-option"><input type="checkbox" data-app-package="' + esc(item.packageName) + '" ' + (data.protection.blockedPackages.includes(item.packageName) ? "checked" : "") + '><span class="app-letter">' + esc(item.label.charAt(0).toUpperCase()) + '</span><span>' + esc(item.label) + '<small>' + esc(item.packageName) + '</small></span></label>').join("") + '</div>';
+  const strictLocked = !!data.protection.strictMode && isScheduleActiveNow(data.protection.schedule);
+  return '<div class="app-list">' + installedApps.map(item => '<label class="app-option"><input type="checkbox" data-app-package="' + esc(item.packageName) + '" ' + (data.protection.blockedPackages.includes(item.packageName) ? "checked" : "") + (strictLocked ? " disabled" : "") + '><span class="app-letter">' + esc(item.label.charAt(0).toUpperCase()) + '</span><span>' + esc(item.label) + '<small>' + esc(item.packageName) + '</small></span></label>').join("") + '</div>';
 }
 
 function routine() {
