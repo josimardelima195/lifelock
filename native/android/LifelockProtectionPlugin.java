@@ -69,6 +69,9 @@ public class LifelockProtectionPlugin extends Plugin {
             editor.putBoolean("appBlockingEnabled", data.optBoolean("appBlockingEnabled", true));
             editor.putBoolean("adultFilterEnabled", data.optBoolean("adultFilterEnabled", true));
             editor.putBoolean("strictMode", data.optBoolean("strictMode", false));
+            editor.putBoolean("wakeCheckinEnabled", data.optBoolean("wakeCheckinEnabled", false));
+            editor.putBoolean("wakePhotoRequired", data.optBoolean("wakePhotoRequired", false));
+            editor.putString("wakeTime", data.optString("wakeTime", "06:30"));
             editor.putBoolean("scheduleEnabled", schedule == null || schedule.optBoolean("enabled", true));
             editor.putString("scheduleStart", schedule == null ? "22:00" : schedule.optString("start", "22:00"));
             editor.putString("scheduleEnd", schedule == null ? "06:30" : schedule.optString("end", "06:30"));
