@@ -517,7 +517,8 @@ function auth() {
   });
   document.querySelector("#auth-form").addEventListener("submit", async event => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const authForm = event.currentTarget;
+    const form = new FormData(authForm);
     const email = String(form.get("email")).trim();
     const password = String(form.get("password"));
     const button = event.currentTarget.querySelector("button[type=submit]");
@@ -556,7 +557,7 @@ function auth() {
         notice.className = "notice";
         notice.setAttribute("role", "alert");
         notice.textContent = authMessage;
-        event.currentTarget.before(notice);
+        if (authForm.isConnected) authForm.before(notice);
       }
       button.disabled = false;
       button.textContent = signup ? "Criar conta gratuita" : "Entrar";
