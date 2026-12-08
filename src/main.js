@@ -125,7 +125,7 @@ function lionMascot(size = "large", mood = "happy") {
 }
 
 function mascot(size = "large", mood = "happy") {
-  return data.settings?.mascot === "dog" ? dogMascot(size, mood) : lionMascot(size, mood);
+  return lionMascot(size, mood);
 }
 
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({
@@ -488,7 +488,7 @@ function auth() {
     '<p>Menos distração. Mais presença. Um plano simples para proteger o que realmente importa.</p>' +
     '<div class="story-pills"><span>Proteção</span><span>Foco</span><span>Hábitos</span></div></div>' +
     '<p class="fine-print">Gratuito. Privado. Um dia de cada vez.</p></section>' +
-    '<section class="auth-panel"><div class="auth-card"><p class="eyebrow">' + (signup ? "COMECE A SUA MUDANÇA" : "BEM-VINDO DE VOLTA") + '</p>' +
+    '<section class="auth-panel"><div class="auth-card"><div class="auth-mascot-mobile">' + mascot("medium") + '</div><p class="eyebrow">' + (signup ? "COMECE A SUA MUDANÇA" : "BEM-VINDO DE VOLTA") + '</p>' +
     '<h2>' + (signup ? "Crie a sua conta" : "Entre na sua conta") + '</h2>' +
     '<p class="muted">' + (signup ? "Leva menos de um minuto para começar." : "Continue o seu plano e proteja o seu progresso.") + '</p>' +
     (authMessage ? '<div class="notice">' + esc(authMessage) + '</div>' : '') +
@@ -515,15 +515,22 @@ function auth() {
     button.disabled = true;
     button.textContent = "Aguarde…";
     try {
-      const result = signup
+      let result = signup
         ? await supabase.auth.signUp({ email, password, options: { data: { full_name: String(form.get("name")).trim() } } })
         : await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
+
       if (signup && !result.data.session) {
-        authMessage = "Conta criada. Confirme o endereço de e-mail e depois entre na sua conta.";
-        auth();
-        return;
+        const instantLogin = await supabase.auth.signInWithPassword({ email, password });
+        if (instantLogin.error || !instantLogin.data?.session) {
+          authMessage = "A conta foi criada, mas o Supabase ainda exige confirmação de e-mail. Para entrar diretamente, desative “Confirm email” em Authentication → Providers → Email no painel Supabase.";
+          auth();
+          return;
+        }
+        result = instantLogin;
       }
+
+      if (!result.data.session) throw new Error("O Supabase não devolveu uma sessão de acesso. Verifique as definições de autenticação.");
       user = result.data.user;
       await load();
       authMessage = "";
@@ -771,15 +778,13 @@ function progress() {
 
 function settingsPage() {
   return '<section class="page-intro"><p class="eyebrow">A SUA CONTA E AS SUAS REGRAS</p><h1>Definições.</h1><p>Altere a sua rotina, notificações e dados da conta.</p></section>' +
-    '<section class="panel mascot-preference"><p class="eyebrow">O SEU COMPANHEIRO</p><h3>Escolha o mascote LIFELOCK</h3><p class="muted">O seu companheiro acompanha o progresso com animações suaves em todas as telas.</p><div class="mascot-choice-grid">' +
-      '<button type="button" class="mascot-choice ' + ((data.settings.mascot || "lion") === "lion" ? "selected" : "") + '" data-mascot-choice="lion">' + lionMascot("small") + '<b>Leão</b><small>Coragem e constância</small></button>' +
-      '<button type="button" class="mascot-choice ' + (data.settings.mascot === "dog" ? "selected" : "") + '" data-mascot-choice="dog">' + dogMascot("small") + '<b>Cão</b><small>Companheirismo e foco</small></button></div></section>' +
+    '<section class="panel mascot-preference"><div class="mascot-profile">' + lionMascot("medium") +
+      '<div><p class="eyebrow">O SEU COMPANHEIRO</p><h3>O leão LIFELOCK</h3><p class="muted">Um companheiro animado para lembrar o seu compromisso com foco, disciplina e hábitos melhores.</p><span class="mascot-status"><i></i> Sempre ao seu lado</span></div></div></section>' +
     '<section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake-time" type="time" value="' + esc(data.settings.wake) + '"></label><label>Hora de dormir<input id="sleep-time" type="time" value="' + esc(data.settings.sleep) + '"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section>' +
     '<section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Receba avisos nos horários que definiu para as suas tarefas.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section>' + partnerSection() +
     '<section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sua conta sincroniza os seus hábitos e definições com o Supabase. Não guardamos palavras-passe no LIFELOCK.</p><button class="btn secondary" id="export-data">Exportar os meus dados</button></section>' +
     '<section class="panel"><p class="eyebrow">SOBRE A PROTEÇÃO</p><h3>Limites importantes</h3><p class="muted">O filtro DNS bloqueia domínios adultos conhecidos, mas não classifica todos os vídeos ou imagens dentro de redes sociais. No Android, o bloqueio de aplicações depende da acessibilidade; no Windows, fecha os processos selecionados enquanto o LIFELOCK permanece na área de notificação. O utilizador ainda pode desligar permissões, fechar a aplicação ou desinstalá-la.</p></section>';
 }
-
 function render() {
   if (!user) return auth();
   if (!data.onboarding?.completed) return renderOnboarding();
@@ -796,12 +801,6 @@ function render() {
 }
 
 function bind() {
-  document.querySelectorAll("[data-mascot-choice]").forEach(button => button.addEventListener("click", async () => {
-    data.settings.mascot = button.dataset.mascotChoice === "dog" ? "dog" : "lion";
-    await save();
-    render();
-    toast("Mascote atualizado", data.settings.mascot === "lion" ? "O leão agora acompanha o seu progresso." : "O cão agora acompanha o seu progresso.");
-  }));
   document.querySelectorAll("[data-habit]").forEach(button => button.addEventListener("click", async () => {
     const habit = data.habits.find(item => item.id === button.dataset.habit);
     if (!habit) return;

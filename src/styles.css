@@ -98,3 +98,85 @@
 @media (max-width: 680px) {
   .mascot-choice .mascot { width: 88px; height: 92px; }
 }
+
+
+/* LIFELOCK lion: layered, low-amplitude motion for a natural mascot loop. */
+.mascot-lion {
+  overflow: visible;
+  filter: drop-shadow(0 12px 18px rgba(3, 12, 25, .22));
+  transform-box: fill-box;
+  transform-origin: 50% 86%;
+  animation: lifelock-lion-breathe 4.2s ease-in-out infinite;
+}
+.mascot-lion .lion-mane {
+  transform-box: fill-box;
+  transform-origin: 50% 54%;
+  animation: lifelock-lion-mane 5.4s ease-in-out infinite;
+}
+.mascot-lion .lion-tail {
+  transform-box: fill-box;
+  transform-origin: 8% 55%;
+  animation: lifelock-lion-tail 2.6s ease-in-out infinite;
+}
+.mascot-lion .mascot-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: lifelock-lion-blink 5.7s ease-in-out infinite;
+}
+@keyframes lifelock-lion-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  48% { transform: translateY(-2px) scale(1.012, 1.006); }
+}
+@keyframes lifelock-lion-mane {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  50% { transform: rotate(.65deg) translateY(-1px); }
+}
+@keyframes lifelock-lion-tail {
+  0%, 100% { transform: rotate(-5deg); }
+  45% { transform: rotate(8deg); }
+  70% { transform: rotate(2deg); }
+}
+@keyframes lifelock-lion-blink {
+  0%, 41%, 45%, 100% { transform: scaleY(1); }
+  43% { transform: scaleY(.09); }
+}
+.auth-mascot-mobile { display: none; }
+.mascot-profile {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 150px;
+}
+.mascot-profile > .mascot { width: 132px; flex: 0 0 132px; }
+.mascot-profile > div { min-width: 0; }
+.mascot-profile h3 { margin: 0 0 8px; }
+.mascot-profile p:not(.eyebrow) { max-width: 480px; line-height: 1.65; }
+.mascot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #a9c8e8;
+  font-size: 10px;
+  font-weight: 700;
+  margin-top: 5px;
+}
+.mascot-status i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #61dcb1; box-shadow: 0 0 0 4px #61dcb11a;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-lion, .mascot-lion .lion-mane, .mascot-lion .lion-tail, .mascot-lion .mascot-eyes {
+    animation: none !important;
+  }
+}
+@media (max-width: 680px) {
+  .auth-mascot-mobile {
+    display: flex;
+    justify-content: center;
+    margin: -8px auto 10px;
+  }
+  .auth-mascot-mobile .mascot { width: 118px; }
+  .mascot-profile { align-items: center; gap: 12px; }
+  .mascot-profile > .mascot { width: 96px; flex-basis: 96px; }
+  .mascot-profile p:not(.eyebrow) { font-size: 11px; }
+}
