@@ -180,3 +180,10 @@
   .mascot-profile > .mascot { width: 96px; flex-basis: 96px; }
   .mascot-profile p:not(.eyebrow) { font-size: 11px; }
 }
+
+/* Image-based mascot: plays its own frame animation, no duplicated CSS bounce. */
+.mascot-lion-image{display:block;object-fit:contain;height:auto;max-width:100%;animation:none;transform:none;filter:drop-shadow(0 8px 12px #06122445)}
+.mascot-lion-image.mascot-avatar{width:43px;height:43px}
+.auth-mascot-mobile .mascot-lion-image{width:150px}
+.story-center .mascot-lion-image{width:250px}
+@media(max-width:680px){.auth-mascot-mobile .mascot-lion-image{width:146px}.hero-mascot .mascot-lion-image{width:112px}}

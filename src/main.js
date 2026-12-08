@@ -4,6 +4,10 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { normalizeDomain, estimateRecoveredHours, isWithinWindow } from "./core.js";
 import "./styles.css";
 
+// Vite bundles the animated mascot into the web and native builds when present.
+const lionAssets = import.meta.glob("./assets/lion-mascot.webp", { eager: true, query: "?url", import: "default" });
+const lionAsset = lionAssets["./assets/lion-mascot.webp"];
+
 const supabase = createClient(
   "https://qbmifwyajssefdzxxkwo.supabase.co",
   "sb_publishable_k46qXvvRWFltwEBX39W6qg_7s62sGC-"
@@ -90,6 +94,9 @@ function dogMascot(size = "large", mood = "happy") {
 }
 
 function lionMascot(size = "large", mood = "happy") {
+  if (lionAsset) {
+    return '<img class="mascot mascot-lion-image mascot-' + size + '" src="' + lionAsset + '" alt="Leão LIFELOCK" width="320" height="301" decoding="async" draggable="false">';
+  }
   const focused = mood === "focused";
   return '<svg class="mascot mascot-lion mascot-' + size + '" viewBox="0 0 240 250" role="img" aria-label="Mascote LIFELOCK: leão">' +
     '<defs>' +
@@ -202,8 +209,8 @@ function showWindowsWakeCheckin(payload = {}) {
 }
 
 async function save() {
-  localStorage.setItem("lifelock-data", JSON.stringify(data));
   if (!user) return;
+  localStorage.setItem("lifelock-data:" + user.id, JSON.stringify(data));
   const { error } = await supabase.from("lifelock_user_data").upsert({
     user_id: user.id,
     data,
@@ -213,7 +220,8 @@ async function save() {
 }
 
 async function load() {
-  const local = localStorage.getItem("lifelock-data");
+  data = fresh();
+  const local = user ? localStorage.getItem("lifelock-data:" + user.id) : null;
   if (local) {
     try {
       const saved = JSON.parse(local);
@@ -243,7 +251,8 @@ async function load() {
       }
     };
   }
-  await save();
+  // A failed cloud read must not overwrite previously synchronized data.
+  if (!error) await save();
 }
 
 async function refreshNativeStatus() {
@@ -520,17 +529,11 @@ function auth() {
         : await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
 
-      if (signup && !result.data.session) {
-        const instantLogin = await supabase.auth.signInWithPassword({ email, password });
-        if (instantLogin.error || !instantLogin.data?.session) {
-          authMessage = "A conta foi criada, mas o Supabase ainda exige confirmação de e-mail. Para entrar diretamente, desative “Confirm email” em Authentication → Providers → Email no painel Supabase.";
-          auth();
-          return;
-        }
-        result = instantLogin;
+      if (!result.data.session) {
+        throw new Error(signup
+          ? "O serviço de autenticação ainda exige confirmação do e-mail. Confirme o endereço para entrar ou contacte o suporte LIFELOCK."
+          : "Não foi possível iniciar a sessão. Tente novamente.");
       }
-
-      if (!result.data.session) throw new Error("O Supabase não devolveu uma sessão de acesso. Verifique as definições de autenticação.");
       user = result.data.user;
       await load();
       authMessage = "";
@@ -538,8 +541,25 @@ function auth() {
       await loadPartnerData();
       render();
     } catch (error) {
-      authMessage = error.message || "Não foi possível autenticar.";
-      auth();
+      const messages = {
+        email_not_confirmed: "Este e-mail ainda não foi confirmado. Verifique a sua caixa de entrada.",
+        invalid_credentials: "E-mail ou palavra-passe incorretos.",
+        user_already_exists: "Já existe uma conta com este e-mail. Entre na sua conta.",
+        email_exists: "Já existe uma conta com este e-mail. Entre na sua conta.",
+        over_email_send_rate_limit: "Demasiadas tentativas. Tente novamente mais tarde."
+      };
+      authMessage = messages[error.code] || error.message || "Não foi possível autenticar.";
+      const existingNotice = document.querySelector(".auth-card .notice");
+      if (existingNotice) existingNotice.textContent = authMessage;
+      else {
+        const notice = document.createElement("div");
+        notice.className = "notice";
+        notice.setAttribute("role", "alert");
+        notice.textContent = authMessage;
+        event.currentTarget.before(notice);
+      }
+      button.disabled = false;
+      button.textContent = signup ? "Criar conta gratuita" : "Entrar";
     }
   });
   document.querySelector("#forgot").addEventListener("click", async () => {
@@ -1019,7 +1039,9 @@ supabase.auth.getSession().then(async result => {
     render();
   } else auth();
 });
-supabase.auth.onAuthStateChange(async (event, session) => {
+supabase.auth.onAuthStateChange((event, session) => {
+  // Do not await Supabase operations inside its auth callback.
+  setTimeout(async () => {
   if (event === "SIGNED_IN" && session?.user && (!user || user.id !== session.user.id)) {
     user = session.user;
     await load();
@@ -1033,6 +1055,7 @@ supabase.auth.onAuthStateChange(async (event, session) => {
     authMode = "login";
     auth();
   }
+  }, 0);
 });
 if (isWindows && window.lifelockWindows?.onWakeCheckin) window.lifelockWindows.onWakeCheckin(showWindowsWakeCheckin);
 
@@ -1041,6 +1064,6 @@ window.addEventListener("focus", async () => {
   if (user && (tab === "protection" || tab === "settings")) await loadPartnerData();
   if (user && (tab === "protection" || tab === "settings")) render();
 });
-if ("serviceWorker" in navigator) {
+if (!isNative && "serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
