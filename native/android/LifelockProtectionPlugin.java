@@ -97,6 +97,7 @@ public class LifelockProtectionPlugin extends Plugin {
         result.put("appBlockingEnabled", prefs.getBoolean("appBlockingEnabled", true));
         result.put("strictMode", prefs.getBoolean("strictMode", false));
         result.put("blockedCount", countJsonArray(prefs.getString("blockedPackages", "[]")));
+        result.put("focusModeActive", prefs.getLong("focusModeUntil", 0L) > System.currentTimeMillis());
         call.resolve(result);
     }
 
@@ -136,6 +137,20 @@ public class LifelockProtectionPlugin extends Plugin {
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Não foi possível iniciar o filtro DNS.", error);
+        }
+    }
+
+    @PluginMethod
+    public void setFocusMode(PluginCall call) {
+        try {
+            long until = call.getData().optLong("until", 0L);
+            getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong("focusModeUntil", Math.max(0L, until)).apply();
+            JSObject result = new JSObject();
+            result.put("active", until > System.currentTimeMillis());
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Não foi possível atualizar o modo foco.", error);
         }
     }
 

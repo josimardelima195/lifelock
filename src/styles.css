@@ -23,3 +23,78 @@
 .partner-panel{margin-top:16px}.partner-panel>h3{margin:0 0 8px}.partner-link-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#102036;border:1px solid #304965;border-radius:13px;padding:13px;margin-top:12px}.partner-link-card>div:first-child{display:grid;gap:4px}.partner-link-card b{font-size:12px}.partner-link-card small{font-size:10px;color:#98adc4}.partner-code{display:flex;align-items:center;gap:9px}.partner-code span{font:800 15px Manrope;letter-spacing:.12em;color:#9fcaff}.partner-subsection{border-top:1px solid #2a4058;margin-top:18px;padding-top:15px}.partner-subsection>b{font-size:11px;color:#c9d9eb}.partner-request{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#102036;border:1px solid #304965;border-radius:12px;padding:12px;margin-top:9px}.partner-request>span{display:grid;gap:4px}.partner-request b{font-size:11px}.partner-request small{font-size:10px;color:#96abc1}.partner-request>div{display:flex;gap:7px}.partner-request .btn{padding:8px 11px;font-size:10px}
 
 .wake-modal{position:fixed;inset:0;z-index:60;display:none;place-items:center;padding:20px;background:#07111feF;backdrop-filter:blur(9px)}.wake-modal.visible{display:grid}.wake-modal-card{width:min(100%,430px);display:grid;justify-items:center;text-align:center;gap:13px;padding:28px;background:#14263d;border:1px solid #43617f;border-radius:23px;box-shadow:0 28px 100px #0009}.wake-modal-card .mascot{width:115px}.wake-modal-card h2{font:800 25px Manrope;margin:0}.wake-modal-card p{margin:0}.wake-modal-card .btn{width:100%;margin:0}.wake-modal-card small{max-width:320px}
+
+
+/* LIFELOCK mascot motion: lightweight SVG animation, respecting reduced-motion settings. */
+.mascot {
+  overflow: visible;
+  transform-box: fill-box;
+  transform-origin: 50% 84%;
+  animation: lifelock-mascot-float 3.6s ease-in-out infinite;
+}
+.mascot-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: lifelock-mascot-blink 5.8s infinite;
+}
+.mascot-tail {
+  transform-box: fill-box;
+  transform-origin: 10% 55%;
+  animation: lifelock-mascot-tail 2.2s ease-in-out infinite;
+}
+.mascot-lion .lion-mane {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: lifelock-lion-mane 4.4s ease-in-out infinite;
+}
+@keyframes lifelock-mascot-float {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-4px) rotate(-1deg); }
+}
+@keyframes lifelock-mascot-blink {
+  0%, 43%, 47%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(.08); }
+}
+@keyframes lifelock-mascot-tail {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(13deg); }
+}
+@keyframes lifelock-lion-mane {
+  0%, 100% { transform: rotate(0) scale(1); }
+  50% { transform: rotate(.8deg) scale(1.012); }
+}
+.mascot-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.mascot-choice {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 15px 12px;
+  color: #eaf3ff;
+  background: #102036;
+  border: 1px solid #304965;
+  border-radius: 16px;
+  cursor: pointer;
+  transition: border-color .2s, background .2s, transform .2s;
+}
+.mascot-choice:hover { transform: translateY(-2px); }
+.mascot-choice.selected {
+  border-color: #67aaff;
+  background: linear-gradient(145deg, #1b3d61, #142b45);
+  box-shadow: inset 0 0 0 1px #67aaff55;
+}
+.mascot-choice .mascot { width: 104px; height: 108px; }
+.mascot-choice b { font-size: 13px; }
+.mascot-choice small { color: #9fb4ca; font-size: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  .mascot, .mascot-eyes, .mascot-tail, .mascot-lion .lion-mane {
+    animation: none !important;
+  }
+}
+@media (max-width: 680px) {
+  .mascot-choice .mascot { width: 88px; height: 92px; }
+}

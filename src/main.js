@@ -20,7 +20,7 @@ const fresh = () => ({
   habits: [],
   focusSessions: [],
   focusMinutes: 0,
-  settings: { wake: "06:30", sleep: "22:30", workStart: "08:00", workEnd: "17:00", commitment: 0 },
+  settings: { wake: "06:30", sleep: "22:30", workStart: "08:00", workEnd: "17:00", commitment: 0, mascot: "lion" },
   protection: {
     adultFilterEnabled: true,
     appBlockingEnabled: true,
@@ -42,6 +42,7 @@ let onboardingStep = 0;
 let installedApps = [];
 let nativeStatus = {};
 let seconds = 1500;
+let focusSessionTotalSeconds = 1500;
 let focusTimer = null;
 let toastTimer = null;
 
@@ -63,12 +64,12 @@ const weekdays = [
   { id: 0, label: "Dom" }
 ];
 
-function mascot(size = "large", mood = "happy") {
+function dogMascot(size = "large", mood = "happy") {
   const angry = mood === "focused";
-  return '<svg class="mascot mascot-' + size + '" viewBox="0 0 240 250" role="img" aria-label="Mascote LIFELOCK">' +
+  return '<svg class="mascot mascot-dog mascot-' + size + '" viewBox="0 0 240 250" role="img" aria-label="Mascote LIFELOCK: cão">' +
     '<defs><linearGradient id="fur" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe4ad"/><stop offset="1" stop-color="#f2bd7b"/></linearGradient><linearGradient id="patch" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c88962"/><stop offset="1" stop-color="#9c5d42"/></linearGradient><filter id="shadow"><feGaussianBlur stdDeviation="5"/></filter></defs>' +
     '<ellipse cx="121" cy="237" rx="65" ry="8" fill="#4d9fff" opacity=".25" filter="url(#shadow)"/>' +
-    '<path d="M171 178 Q220 160 208 203 Q201 229 166 217" fill="url(#patch)" stroke="#a96e4e" stroke-width="4" stroke-linecap="round"/>' +
+    '<path class="mascot-tail" d="M171 178 Q220 160 208 203 Q201 229 166 217" fill="url(#patch)" stroke="#a96e4e" stroke-width="4" stroke-linecap="round"/>' +
     '<path d="M69 157 Q47 172 50 208 Q52 228 76 221 L93 184" fill="url(#fur)" stroke="#e6b67c" stroke-width="3"/>' +
     '<path d="M158 157 Q185 170 184 208 Q183 229 160 221 L143 184" fill="url(#fur)" stroke="#e6b67c" stroke-width="3"/>' +
     '<path d="M78 169 Q68 205 75 231 Q80 246 108 242 L115 190 L132 190 L140 242 Q168 248 175 230 Q181 201 164 168" fill="url(#fur)" stroke="#e6b67c" stroke-width="3"/>' +
@@ -78,14 +79,53 @@ function mascot(size = "large", mood = "happy") {
     '<path d="M48 70 Q29 24 71 43 L93 72 Z" fill="#f38e8d"/><path d="M192 70 Q211 24 169 43 L147 72 Z" fill="#f38e8d"/>' +
     '<path d="M37 99 Q39 49 91 40 Q121 28 149 40 Q201 49 203 99 Q204 158 164 174 Q121 191 76 174 Q35 157 37 99 Z" fill="url(#fur)" stroke="#e6b67c" stroke-width="4"/>' +
     '<path d="M121 38 Q171 24 197 74 Q211 115 183 147 Q168 159 145 147 Q132 133 130 108 Z" fill="url(#patch)" opacity=".96"/>' +
-    '<ellipse cx="83" cy="109" rx="27" ry="31" fill="#fff"/><ellipse cx="157" cy="109" rx="27" ry="31" fill="#fff"/>' +
+    '<g class="mascot-eyes"><ellipse cx="83" cy="109" rx="27" ry="31" fill="#fff"/><ellipse cx="157" cy="109" rx="27" ry="31" fill="#fff"/>' +
     '<ellipse cx="89" cy="111" rx="11" ry="15" fill="#111a24"/><ellipse cx="151" cy="111" rx="11" ry="15" fill="#111a24"/>' +
-    '<circle cx="93" cy="104" r="4" fill="#fff"/><circle cx="155" cy="104" r="4" fill="#fff"/>' +
+    '<circle cx="93" cy="104" r="4" fill="#fff"/><circle cx="155" cy="104" r="4" fill="#fff"/></g>' +
     '<ellipse cx="120" cy="138" rx="28" ry="21" fill="#f7d7aa"/><ellipse cx="120" cy="128" rx="19" ry="14" fill="#17191d"/><ellipse cx="114" cy="123" rx="7" ry="4" fill="#fff" opacity=".7"/>' +
     '<path d="M105 149 Q120 163 136 149" fill="none" stroke="#9c654d" stroke-width="4" stroke-linecap="round"/>' +
     '<path d="M68 174 Q120 194 173 174 L179 189 Q121 213 62 189 Z" fill="#4388ff"/><circle cx="120" cy="194" r="5" fill="#c5e0ff"/>' +
     (angry ? '<path d="M65 86 L98 94 M175 86 L142 94" stroke="#8b523d" stroke-width="6" stroke-linecap="round"/>' : '') +
     '</svg>';
+}
+
+function lionMascot(size = "large", mood = "happy") {
+  const focused = mood === "focused";
+  return '<svg class="mascot mascot-lion mascot-' + size + '" viewBox="0 0 240 250" role="img" aria-label="Mascote LIFELOCK: leão">' +
+    '<defs>' +
+      '<linearGradient id="lionGold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd77f"/><stop offset=".55" stop-color="#f5a83f"/><stop offset="1" stop-color="#d87925"/></linearGradient>' +
+      '<linearGradient id="lionMane" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9b4e24"/><stop offset=".48" stop-color="#6c321d"/><stop offset="1" stop-color="#3e211b"/></linearGradient>' +
+      '<linearGradient id="lionCream" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff0c9"/><stop offset="1" stop-color="#eebf78"/></linearGradient>' +
+      '<filter id="lionShadow"><feGaussianBlur stdDeviation="4"/></filter>' +
+    '</defs>' +
+    '<ellipse cx="120" cy="238" rx="62" ry="8" fill="#4d9fff" opacity=".22" filter="url(#lionShadow)"/>' +
+    '<path class="lion-tail mascot-tail" d="M174 192 Q213 205 211 174 Q209 155 226 160 Q244 170 226 197 Q211 220 180 213" fill="url(#lionGold)" stroke="#b96a28" stroke-width="5" stroke-linecap="round"/>' +
+    '<path d="M78 170 Q61 188 67 220 Q70 240 95 237 L108 194" fill="url(#lionGold)" stroke="#c9792d" stroke-width="3"/>' +
+    '<path d="M160 170 Q180 186 174 220 Q170 240 146 237 L133 194" fill="url(#lionGold)" stroke="#c9792d" stroke-width="3"/>' +
+    '<path d="M83 169 Q73 202 79 231 Q83 245 111 242 L116 195 L128 195 L133 242 Q162 246 166 230 Q171 200 157 169" fill="url(#lionGold)" stroke="#c9792d" stroke-width="3"/>' +
+    '<ellipse cx="120" cy="184" rx="31" ry="26" fill="#e99138" opacity=".72"/>' +
+    '<path d="M43 94 Q12 54 39 30 Q63 9 91 51 L91 92 Z" fill="url(#lionGold)" stroke="#a95625" stroke-width="5"/>' +
+    '<path d="M197 94 Q228 54 201 30 Q177 9 149 51 L149 92 Z" fill="url(#lionGold)" stroke="#a95625" stroke-width="5"/>' +
+    '<path d="M48 78 Q28 48 49 38 Q66 33 78 72 Z" fill="#f18d75"/><path d="M192 78 Q212 48 191 38 Q174 33 162 72 Z" fill="#f18d75"/>' +
+    '<path class="lion-mane" d="M120 17 Q139 18 151 30 Q173 20 185 42 Q208 42 213 67 Q231 82 218 107 Q229 131 208 149 Q207 174 184 181 Q166 201 145 187 Q120 203 99 187 Q74 200 57 179 Q32 172 34 147 Q14 128 27 105 Q15 82 36 63 Q36 39 60 37 Q77 16 98 30 Q108 17 120 17 Z" fill="url(#lionMane)" stroke="#512819" stroke-width="4"/>' +
+    '<path d="M49 89 Q47 48 89 43 Q120 28 151 43 Q193 48 191 91 Q194 145 163 163 Q120 182 77 163 Q46 145 49 89 Z" fill="url(#lionGold)" stroke="#c9792d" stroke-width="3"/>' +
+    '<path d="M88 43 Q98 24 112 36 Q120 16 132 35 Q145 23 153 47 Q135 43 121 53 Q105 44 88 43 Z" fill="#a95628"/>' +
+    '<g class="mascot-eyes"><ellipse cx="87" cy="101" rx="24" ry="28" fill="#fff"/><ellipse cx="153" cy="101" rx="24" ry="28" fill="#fff"/>' +
+      '<ellipse cx="91" cy="104" rx="10" ry="14" fill="#171b20"/><ellipse cx="149" cy="104" rx="10" ry="14" fill="#171b20"/>' +
+      '<circle cx="95" cy="97" r="4" fill="#fff"/><circle cx="153" cy="97" r="4" fill="#fff"/></g>' +
+    '<ellipse cx="120" cy="135" rx="42" ry="31" fill="url(#lionCream)"/>' +
+    '<ellipse cx="120" cy="124" rx="17" ry="12" fill="#35231d"/><ellipse cx="115" cy="120" rx="6" ry="3" fill="#fff" opacity=".65"/>' +
+    '<path d="M120 135 Q119 148 105 150 M120 135 Q121 148 135 150" fill="none" stroke="#9c542e" stroke-width="3" stroke-linecap="round"/>' +
+    '<path d="M106 157 Q120 166 134 157" fill="none" stroke="#8b3d2d" stroke-width="3" stroke-linecap="round"/>' +
+    '<path d="M65 169 Q120 188 175 169 L181 187 Q121 207 59 187 Z" fill="#2778e8"/>' +
+    '<path d="M120 178 L137 184 L136 203 Q120 216 104 203 L103 184 Z" fill="#e9f4ff" stroke="#1755a8" stroke-width="3"/>' +
+    '<path d="M111 194 L118 200 L130 187" fill="none" stroke="#2581eb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    (focused ? '<path d="M64 77 L100 88 M176 77 L140 88" stroke="#63301d" stroke-width="6" stroke-linecap="round"/>' : '') +
+    '</svg>';
+}
+
+function mascot(size = "large", mood = "happy") {
+  return data.settings?.mascot === "dog" ? dogMascot(size, mood) : lionMascot(size, mood);
 }
 
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({
@@ -236,6 +276,18 @@ async function syncNativeRules() {
     });
   } catch (error) {
     toast("Não foi possível sincronizar", error.message || "Verifique as permissões.");
+  }
+}
+
+
+async function setNativeFocusMode(active, durationSeconds = 0) {
+  if (!isAndroid || typeof NativeProtection.setFocusMode !== "function") return;
+  try {
+    await NativeProtection.setFocusMode({
+      until: active ? Date.now() + Math.max(0, Number(durationSeconds) || 0) * 1000 : 0
+    });
+  } catch (error) {
+    toast("Modo foco", error.message || "Não foi possível sincronizar o bloqueio de aplicações.");
   }
 }
 
@@ -704,7 +756,7 @@ function focusPage() {
     '<section class="focus-card"><div class="focus-mascot">' + mascot("medium", "focused") + '</div><p class="eyebrow">SESSÃO DE CONCENTRAÇÃO</p><div class="focus-clock" id="clock">' + clock(seconds) + '</div><p class="muted" id="focus-status">' + (focusTimer ? "Sessão em andamento" : "Um período de cada vez.") + '</p>' +
     '<div class="focus-presets"><button data-min="15">15 min</button><button class="selected" data-min="25">25 min</button><button data-min="45">45 min</button><button data-min="60">60 min</button></div>' +
     '<div class="focus-actions"><button class="btn primary" id="start-focus">' + (focusTimer ? "Pausar" : "Começar sessão") + '</button><button class="btn secondary" id="reset-focus">Reiniciar</button></div>' +
-    '<p class="tiny muted">O temporizador funciona dentro do LIFELOCK. O bloqueio de outras aplicações depende de o serviço nativo estar ativado.</p></section>';
+    '<p class="tiny muted">No Android, as aplicações selecionadas também ficam bloqueadas durante esta sessão quando o bloqueio de aplicações e a acessibilidade estão ativados. Chamadas, SMS e funções essenciais permanecem disponíveis.</p></section>';
 }
 
 function progress() {
@@ -719,6 +771,9 @@ function progress() {
 
 function settingsPage() {
   return '<section class="page-intro"><p class="eyebrow">A SUA CONTA E AS SUAS REGRAS</p><h1>Definições.</h1><p>Altere a sua rotina, notificações e dados da conta.</p></section>' +
+    '<section class="panel mascot-preference"><p class="eyebrow">O SEU COMPANHEIRO</p><h3>Escolha o mascote LIFELOCK</h3><p class="muted">O seu companheiro acompanha o progresso com animações suaves em todas as telas.</p><div class="mascot-choice-grid">' +
+      '<button type="button" class="mascot-choice ' + ((data.settings.mascot || "lion") === "lion" ? "selected" : "") + '" data-mascot-choice="lion">' + lionMascot("small") + '<b>Leão</b><small>Coragem e constância</small></button>' +
+      '<button type="button" class="mascot-choice ' + (data.settings.mascot === "dog" ? "selected" : "") + '" data-mascot-choice="dog">' + dogMascot("small") + '<b>Cão</b><small>Companheirismo e foco</small></button></div></section>' +
     '<section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake-time" type="time" value="' + esc(data.settings.wake) + '"></label><label>Hora de dormir<input id="sleep-time" type="time" value="' + esc(data.settings.sleep) + '"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section>' +
     '<section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Receba avisos nos horários que definiu para as suas tarefas.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section>' + partnerSection() +
     '<section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sua conta sincroniza os seus hábitos e definições com o Supabase. Não guardamos palavras-passe no LIFELOCK.</p><button class="btn secondary" id="export-data">Exportar os meus dados</button></section>' +
@@ -741,6 +796,12 @@ function render() {
 }
 
 function bind() {
+  document.querySelectorAll("[data-mascot-choice]").forEach(button => button.addEventListener("click", async () => {
+    data.settings.mascot = button.dataset.mascotChoice === "dog" ? "dog" : "lion";
+    await save();
+    render();
+    toast("Mascote atualizado", data.settings.mascot === "lion" ? "O leão agora acompanha o seu progresso." : "O cão agora acompanha o seu progresso.");
+  }));
   document.querySelectorAll("[data-habit]").forEach(button => button.addEventListener("click", async () => {
     const habit = data.habits.find(item => item.id === button.dataset.habit);
     if (!habit) return;
@@ -794,17 +855,22 @@ function bind() {
 
   document.querySelectorAll("[data-min]").forEach(button => button.addEventListener("click", () => {
     seconds = Number(button.dataset.min) * 60;
+    focusSessionTotalSeconds = seconds;
+    if (focusTimer) setNativeFocusMode(true, seconds);
     document.querySelector("#clock").textContent = clock(seconds);
     document.querySelectorAll("[data-min]").forEach(item => item.classList.toggle("selected", item === button));
   }));
-  document.querySelector("#start-focus")?.addEventListener("click", () => {
+  document.querySelector("#start-focus")?.addEventListener("click", async () => {
     if (focusTimer) {
       clearInterval(focusTimer);
       focusTimer = null;
+      await setNativeFocusMode(false);
       document.querySelector("#focus-status").textContent = "Sessão pausada";
       document.querySelector("#start-focus").textContent = "Continuar";
       return;
     }
+    focusSessionTotalSeconds = seconds;
+    await setNativeFocusMode(true, focusSessionTotalSeconds);
     document.querySelector("#start-focus").textContent = "Pausar";
     document.querySelector("#focus-status").textContent = "Concentre-se numa tarefa de cada vez.";
     focusTimer = setInterval(async () => {
@@ -814,7 +880,8 @@ function bind() {
       if (seconds <= 0) {
         clearInterval(focusTimer);
         focusTimer = null;
-        const selected = Number(document.querySelector(".focus-presets .selected")?.dataset.min || 25);
+        await setNativeFocusMode(false);
+        const selected = Math.max(1, Math.round(focusSessionTotalSeconds / 60));
         data.focusMinutes += selected;
         data.focusSessions.push({ date: new Date().toISOString(), minutes: selected });
         seconds = 1500;
@@ -824,10 +891,12 @@ function bind() {
       }
     }, 1000);
   });
-  document.querySelector("#reset-focus")?.addEventListener("click", () => {
+  document.querySelector("#reset-focus")?.addEventListener("click", async () => {
     clearInterval(focusTimer);
     focusTimer = null;
+    await setNativeFocusMode(false);
     seconds = 1500;
+    focusSessionTotalSeconds = 1500;
     document.querySelector("#clock").textContent = "25:00";
     document.querySelector("#start-focus").textContent = "Começar sessão";
   });

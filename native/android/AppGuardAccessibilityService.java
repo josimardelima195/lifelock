@@ -34,7 +34,7 @@ public class AppGuardAccessibilityService extends AccessibilityService {
             return;
         }
         if (!prefs.getBoolean("appBlockingEnabled", true)) return;
-        if (!isScheduleActive(prefs)) return;
+        if (!isScheduleActive(prefs) && !isFocusModeActive(prefs)) return;
         if (isAllowed(packageName, prefs)) return;
         if (!isBlocked(packageName, prefs)) return;
 
@@ -70,7 +70,21 @@ public class AppGuardAccessibilityService extends AccessibilityService {
             packageName.equals("com.google.android.GoogleCamera") ||
             packageName.equals("com.sec.android.app.camera") ||
             packageName.equals("com.huawei.camera") ||
-            packageName.equals("com.oppo.camera");
+            packageName.equals("com.oppo.camera") ||
+            packageName.equals("com.android.settings") ||
+            packageName.equals("com.google.android.settings") ||
+            packageName.equals("com.android.systemui") ||
+            packageName.equals("com.google.android.permissioncontroller") ||
+            packageName.equals("com.android.packageinstaller") ||
+            packageName.equals("com.google.android.packageinstaller") ||
+            packageName.equals("com.android.documentsui") ||
+            packageName.equals("com.google.android.documentsui") ||
+            packageName.equals("com.google.android.apps.nexuslauncher") ||
+            packageName.equals("com.sec.android.app.launcher") ||
+            packageName.equals("com.miui.home") ||
+            packageName.equals("com.huawei.android.launcher") ||
+            packageName.equals("com.coloros.launcher") ||
+            packageName.equals("com.vivo.launcher");
     }
 
     private boolean isAllowed(String packageName, SharedPreferences prefs) {
@@ -97,6 +111,10 @@ public class AppGuardAccessibilityService extends AccessibilityService {
             }
         } catch (Exception ignored) { }
         return false;
+    }
+
+    private boolean isFocusModeActive(SharedPreferences prefs) {
+        return prefs.getLong("focusModeUntil", 0L) > System.currentTimeMillis();
     }
 
     private boolean isScheduleActive(SharedPreferences prefs) {

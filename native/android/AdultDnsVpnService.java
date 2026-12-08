@@ -112,6 +112,7 @@ public class AdultDnsVpnService extends VpnService {
         } catch (Exception ignored) {
         } finally {
             running = false;
+            keepRunning.set(false);
         }
     }
 

@@ -40,7 +40,7 @@ Limitações Windows: o bloqueio de aplicações fecha processos periodicamente;
 
 ## Proteções Android no código
 - Serviço VPN local que intercepta pedidos DNS IPv4 e encaminha-os para Cloudflare Family DNS (1.1.1.3), com bloqueio adicional de domínios personalizados.
-- Serviço de acessibilidade que identifica aplicações selecionadas abertas durante os horários definidos e apresenta um ecrã de pausa.
+- Serviço de acessibilidade que identifica aplicações selecionadas abertas durante os horários definidos e durante uma sessão de foco temporizada, apresentando um ecrã de pausa.
 - Exceções para chamadas, contactos, SMS, aplicações de emergência e relógio/despertador.
 - Check-in opcional no primeiro desbloqueio depois da hora de acordar, com confirmação pessoal ou fotografia capturada pela aplicação de câmara do dispositivo.
 - Parceiro de responsabilidade através de convite por e-mail/código e aprovação de pedidos de alteração de regras, protegido por RLS no Supabase.
@@ -51,9 +51,14 @@ Limitações Windows: o bloqueio de aplicações fecha processos periodicamente;
 - O check-in de fotografia é uma confirmação pessoal: o LIFELOCK não valida automaticamente se a fotografia mostra uma Bíblia, roupa ou se a pessoa saiu da cama. A imagem não é enviada pelo LIFELOCK.
 - O bloqueio de aplicações Android requer que o utilizador ative o serviço de acessibilidade. O Android pode permitir que o utilizador o desligue.
 - O parceiro de responsabilidade aprova alterações dentro do LIFELOCK; não impede que alguém desligue permissões diretamente nas definições do Android ou desinstale a aplicação.
-- Um APK comum não pode impedir absolutamente a sua própria desinstalação. Isso exige provisionamento como dispositivo gerido/Device Owner.
+- Um APK comum não pode impedir absolutamente a sua própria desinstalação. Isso exige provisionamento do dispositivo como Device Owner (gestão do dispositivo), algo que não deve ser ativado sem consentimento explícito e configuração administrativa.
 - O módulo iOS precisa de APIs Screen Time/Family Controls e entitlements da Apple.
 - O APK gerado pelo workflow é de depuração e não é uma versão assinada para distribuição na Play Store.
+
+## Mascotes e foco
+- O cão e o leão são mascotes vetoriais animados por CSS, com opção de escolha nas Definições.
+- No Android, iniciar uma sessão de foco também ativa o bloqueio temporizado das aplicações selecionadas, desde que o bloqueio de aplicações e o serviço de acessibilidade estejam ativos. Pausar, reiniciar ou concluir a sessão desativa o bloqueio temporário.
+- Chamadas, SMS, câmara, definições do sistema, permissões e ecrã inicial são mantidos como exceções essenciais para evitar bloquear funções críticas do dispositivo.
 
 ## Backend
 Projeto Supabase LIFELOCK: https://qbmifwyajssefdzxxkwo.supabase.co
