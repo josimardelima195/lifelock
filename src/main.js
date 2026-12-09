@@ -357,7 +357,7 @@ async function loadPartnerData() {
   const [owned, accepted, invited, pending, ownRequests] = await Promise.all([
     supabase.from("lifelock_partner_links").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(1),
     supabase.from("lifelock_partner_links").select("*").eq("partner_user_id", user.id).eq("status", "accepted").order("created_at", { ascending: false }),
-    supabase.from("lifelock_partner_links").select("*").eq("partner_email", email).eq("status", "pending"),
+    Promise.resolve({ data: [] }),
     supabase.from("lifelock_unlock_requests").select("*").eq("partner_user_id", user.id).eq("status", "pending").order("created_at", { ascending: false }),
     supabase.from("lifelock_unlock_requests").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(10)
   ]);
@@ -373,7 +373,7 @@ async function createPartnerInvite(emailValue) {
   if (!email || !email.includes("@")) return toast("E-mail inválido", "Introduza o e-mail do seu parceiro.");
   if (email === String(user.email || "").toLowerCase()) return toast("E-mail diferente", "O parceiro precisa de utilizar outra conta.");
   if (ownedPartnerLink?.status === "accepted") return toast("Parceiro já ligado", "Remova a ligação atual antes de criar outra.");
-  const inviteCode = crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
+  const inviteCode = crypto.randomUUID().replace(/-/g, "").toUpperCase();
   const { error } = await supabase.from("lifelock_partner_links").insert({
     owner_user_id: user.id,
     partner_email: email,
@@ -383,19 +383,14 @@ async function createPartnerInvite(emailValue) {
   if (error) return toast("Não foi possível criar o convite", error.message);
   await loadPartnerData();
   render();
-  toast("Convite criado", "Partilhe o código " + inviteCode + " com a pessoa convidada.");
+  toast("Convite criado", "Partilhe pessoalmente ou por um canal de confiança o código " + inviteCode + " com a pessoa convidada.");
 }
 
 async function acceptPartnerInvite(codeValue) {
   const code = String(codeValue || "").trim().toUpperCase();
-  if (!code) return toast("Código em falta", "Introduza o código que recebeu.");
-  const { data: accepted, error } = await supabase.from("lifelock_partner_links")
-    .update({ partner_user_id: user.id, status: "accepted", accepted_at: new Date().toISOString() })
-    .eq("invite_code", code)
-    .eq("status", "pending")
-    .select()
-    .maybeSingle();
-  if (error || !accepted) return toast("Convite não aceite", error?.message || "Verifique o código e confirme que o convite foi enviado para o seu e-mail.");
+  if (!/^[A-F0-9]{12,32}$/.test(code)) return toast("Código inválido", "Introduza o código recebido diretamente da pessoa de confiança.");
+  const { data: accepted, error } = await supabase.rpc("lifelock_accept_partner_invite", { p_code: code });
+  if (error || !accepted) return toast("Convite não aceite", error?.message || "Confirme o código partilhado e o endereço da conta.");
   await loadPartnerData();
   render();
   toast("Parceiro ligado", "A ligação de responsabilidade está ativa.");
@@ -442,7 +437,7 @@ function partnerSection() {
       '<form id="partner-invite-form" class="stack-form"><label>E-mail do parceiro<input name="partnerEmail" type="email" placeholder="pessoa@email.com" required></label><button class="btn primary">Criar convite</button></form>') +
     (acceptedPartnerLinks.length ? '<div class="partner-subsection"><b>É parceiro de responsabilidade de outra conta</b><div class="partner-link-card"><span>Ligação ativa</span><span class="status-pill on">LIGADO</span></div></div>' : '') +
     (partnerInvites.length ? '<div class="partner-subsection"><b>Convites recebidos</b>' + partnerInvites.map(invite => '<div class="partner-link-card"><div><b>Convite de responsabilidade</b><small>Enviado por ' + esc(invite.partner_email) + '</small></div><button class="btn secondary" data-accept-invite="' + esc(invite.invite_code) + '">Aceitar</button></div>').join("") + '</div>' : '') +
-    '<div class="partner-subsection"><b>Tem um código de convite?</b><form id="partner-claim-form" class="inline-form"><input name="inviteCode" placeholder="Código de convite" maxlength="12" required><button class="btn secondary">Ligar conta</button></form></div>' +
+    '<div class="partner-subsection"><b>Tem um código de convite?</b><form id="partner-claim-form" class="inline-form"><input name="inviteCode" placeholder="Código de convite" maxlength="32" required><button class="btn secondary">Ligar conta</button></form></div>' +
     (partnerPendingRequests.length ? '<div class="partner-subsection"><b>Pedidos à sua espera</b>' + partnerPendingRequests.map(request => '<div class="partner-request"><span><b>Pedido de alteração</b><small>' + new Date(request.created_at).toLocaleString("pt-PT") + '</small></span><div><button class="btn success" data-partner-approve="' + request.id + '">Aprovar</button><button class="btn danger" data-partner-deny="' + request.id + '">Recusar</button></div></div>').join("") + '</div>' : '') +
     (latestOwnerRequest ? '<div class="partner-subsection"><b>Último pedido enviado</b><div class="partner-link-card"><span>' + esc(latestOwnerRequest.reason) + '</span><span class="status-pill ' + (latestOwnerRequest.status === "approved" ? "on" : "") + '">' + (latestOwnerRequest.status === "pending" ? "PENDENTE" : latestOwnerRequest.status === "approved" ? "APROVADO" : "RECUSADO") + '</span></div>' : '') +
     (activeApproval ? '<div class="notice">O parceiro aprovou uma alteração. O modo rigoroso está temporariamente desbloqueado durante 10 minutos.</div>' : '') +
