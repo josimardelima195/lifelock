@@ -518,7 +518,8 @@ function auth() {
     '<button class="btn primary full" type="submit">' + (signup ? "Criar conta gratuita" : "Entrar") + '</button></form>' +
     '<button class="text-button full-text" id="auth-toggle">' + (signup ? "Já tem uma conta? Entrar" : "Ainda não tem conta? Criar conta") + '</button>' +
     '<button class="text-button full-text muted-link" id="forgot">Esqueci-me da palavra-passe</button>' +
-    '<button class="text-button full-text" id="demo-login">Explorar em modo demonstração</button>' +
+    '<button class="btn secondary full" id="demo-login">Testar o LIFELOCK sem criar conta</button>' +
+    '<p class="tiny muted">A demonstração guarda os dados apenas neste dispositivo e não sincroniza com a sua conta.</p>' +
     '<p class="tiny muted">O LIFELOCK não bloqueia chamadas de emergência. As permissões são sempre explicadas e autorizadas por si.</p></div></section></main>';
 
   document.querySelector("#auth-toggle").addEventListener("click", () => {
@@ -842,7 +843,7 @@ function settingsPage() {
       '<div><p class="eyebrow">O SEU COMPANHEIRO</p><h3>O leão LIFELOCK</h3><p class="muted">Um companheiro animado para lembrar o seu compromisso com foco, disciplina e hábitos melhores.</p><span class="mascot-status"><i></i> Sempre ao seu lado</span></div></div></section>' +
     '<section class="panel"><p class="eyebrow">ROTINA BASE</p><div class="field-grid"><label>Hora de acordar<input id="wake-time" type="time" value="' + esc(data.settings.wake) + '"></label><label>Hora de dormir<input id="sleep-time" type="time" value="' + esc(data.settings.sleep) + '"></label></div><button class="btn primary" id="save-settings">Guardar horários</button></section>' +
     '<section class="panel"><p class="eyebrow">LEMBRETES</p><h3>Notificações de atividades</h3><p class="muted">Receba avisos nos horários que definiu para as suas tarefas.</p><button class="btn secondary" id="enable-notifications">Ativar notificações</button></section>' + partnerSection() +
-    '<section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">A sua conta sincroniza os seus hábitos e definições com o Supabase. Não guardamos palavras-passe no LIFELOCK.</p><button class="btn secondary" id="export-data">Exportar os meus dados</button></section>' +
+    '<section class="panel"><p class="eyebrow">PRIVACIDADE</p><h3>Os seus dados</h3><p class="muted">' + (demoMode ? "No modo demonstração, os dados ficam apenas neste dispositivo." : "A sua conta sincroniza os seus hábitos e definições com o Supabase. Não guardamos palavras-passe no LIFELOCK.") + '</p><button class="btn secondary" id="export-data">Exportar os meus dados</button></section>' +
     '<section class="panel"><p class="eyebrow">SOBRE A PROTEÇÃO</p><h3>Limites importantes</h3><p class="muted">O filtro DNS bloqueia domínios adultos conhecidos, mas não classifica todos os vídeos ou imagens dentro de redes sociais. No Android, o bloqueio de aplicações depende da acessibilidade; no Windows, fecha os processos selecionados enquanto o LIFELOCK permanece na área de notificação. O utilizador ainda pode desligar permissões, fechar a aplicação ou desinstalá-la.</p></section>';
 }
 function render() {
