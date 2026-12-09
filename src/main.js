@@ -42,6 +42,7 @@ let user = null;
 let tab = "home";
 let authMode = "signup";
 let authMessage = "";
+let demoMode = localStorage.getItem("lifelock-demo-mode") === "1";
 let onboardingStep = 0;
 let installedApps = [];
 let nativeStatus = {};
@@ -211,6 +212,7 @@ function showWindowsWakeCheckin(payload = {}) {
 async function save() {
   if (!user) return;
   localStorage.setItem("lifelock-data:" + user.id, JSON.stringify(data));
+  if (demoMode) return;
   const { error } = await supabase.from("lifelock_user_data").upsert({
     user_id: user.id,
     data,
@@ -237,6 +239,7 @@ async function load() {
       };
     } catch { data = fresh(); }
   }
+  if (demoMode || !user) return;
   const { data: row, error } = await supabase.from("lifelock_user_data").select("data").eq("user_id", user.id).maybeSingle();
   if (!error && row?.data) {
     const saved = row.data;
@@ -352,7 +355,14 @@ async function openAndroidSetting(method) {
 
 
 async function loadPartnerData() {
-  if (!user) return;
+  if (!user || demoMode) {
+    ownedPartnerLink = null;
+    acceptedPartnerLinks = [];
+    partnerInvites = [];
+    partnerPendingRequests = [];
+    ownerUnlockRequests = [];
+    return;
+  }
   const email = String(user.email || "").toLowerCase();
   const [owned, accepted, invited, pending, ownRequests] = await Promise.all([
     supabase.from("lifelock_partner_links").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(1),
@@ -369,6 +379,7 @@ async function loadPartnerData() {
 }
 
 async function createPartnerInvite(emailValue) {
+  if (demoMode) return toast("Conta de demonstração", "Crie uma conta para utilizar o parceiro de responsabilidade.");
   const email = String(emailValue || "").trim().toLowerCase();
   if (!email || !email.includes("@")) return toast("E-mail inválido", "Introduza o e-mail do seu parceiro.");
   if (email === String(user.email || "").toLowerCase()) return toast("E-mail diferente", "O parceiro precisa de utilizar outra conta.");
@@ -387,6 +398,7 @@ async function createPartnerInvite(emailValue) {
 }
 
 async function acceptPartnerInvite(codeValue) {
+  if (demoMode) return toast("Conta de demonstração", "Crie uma conta para aceitar convites.");
   const code = String(codeValue || "").trim().toUpperCase();
   if (!/^[A-F0-9]{12,32}$/.test(code)) return toast("Código inválido", "Introduza o código recebido diretamente da pessoa de confiança.");
   const { data: accepted, error } = await supabase.rpc("lifelock_accept_partner_invite", { p_code: code });
@@ -397,6 +409,7 @@ async function acceptPartnerInvite(codeValue) {
 }
 
 async function requestPartnerApproval() {
+  if (demoMode) return toast("Conta de demonstração", "Crie uma conta para utilizar esta função.");
   if (!ownedPartnerLink || ownedPartnerLink.status !== "accepted" || !ownedPartnerLink.partner_user_id) {
     return toast("Sem parceiro ativo", "Adicione primeiro um parceiro de responsabilidade.");
   }
@@ -413,6 +426,7 @@ async function requestPartnerApproval() {
 }
 
 async function respondToPartnerRequest(requestId, status) {
+  if (demoMode) return toast("Conta de demonstração", "Crie uma conta para utilizar esta função.");
   const { error } = await supabase.from("lifelock_unlock_requests")
     .update({ status, resolved_at: new Date().toISOString() })
     .eq("id", requestId)
@@ -424,6 +438,7 @@ async function respondToPartnerRequest(requestId, status) {
 }
 
 function partnerSection() {
+  if (demoMode) return '<section class="panel"><p class="eyebrow">RESPONSABILIDADE PARTILHADA</p><h3>Disponível após criar uma conta.</h3><p class="muted">O modo demonstração guarda os dados apenas neste dispositivo e não liga parceiros.</p></section>';
   const ownerLink = ownedPartnerLink;
   const activeApproval = ownerUnlockRequests.find(request =>
     request.status === "approved" && request.resolved_at &&
@@ -503,6 +518,7 @@ function auth() {
     '<button class="btn primary full" type="submit">' + (signup ? "Criar conta gratuita" : "Entrar") + '</button></form>' +
     '<button class="text-button full-text" id="auth-toggle">' + (signup ? "Já tem uma conta? Entrar" : "Ainda não tem conta? Criar conta") + '</button>' +
     '<button class="text-button full-text muted-link" id="forgot">Esqueci-me da palavra-passe</button>' +
+    '<button class="text-button full-text" id="demo-login">Explorar em modo demonstração</button>' +
     '<p class="tiny muted">O LIFELOCK não bloqueia chamadas de emergência. As permissões são sempre explicadas e autorizadas por si.</p></div></section></main>';
 
   document.querySelector("#auth-toggle").addEventListener("click", () => {
@@ -525,11 +541,20 @@ function auth() {
         : await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
 
-      if (!result.data.session) {
-        throw new Error(signup
-          ? "O serviço de autenticação ainda exige confirmação do e-mail. Confirme o endereço para entrar ou contacte o suporte LIFELOCK."
-          : "Não foi possível iniciar a sessão. Tente novamente.");
+      if (!result.data.session && signup) {
+        const retry = await supabase.auth.signInWithPassword({ email, password });
+        if (!retry.error && retry.data.session) result = retry;
+        else if (retry.error?.code === "email_not_confirmed") {
+          throw new Error("O projeto Supabase ainda está a impedir a entrada automática. A opção Confirm email precisa de ser desativada nas definições de autenticação.");
+        } else {
+          throw new Error("A conta foi criada, mas o Supabase não devolveu uma sessão. Use a demonstração para testar enquanto a configuração de autenticação é corrigida.");
+        }
       }
+      if (!result.data.session) {
+        throw new Error("Não foi possível iniciar a sessão. Verifique o e-mail e a palavra-passe.");
+      }
+      demoMode = false;
+      localStorage.removeItem("lifelock-demo-mode");
       user = result.data.user;
       await load();
       authMessage = "";
@@ -538,10 +563,10 @@ function auth() {
       render();
     } catch (error) {
       const messages = {
-        email_not_confirmed: "Este e-mail ainda não foi confirmado. Verifique a sua caixa de entrada.",
+        email_not_confirmed: "O acesso desta conta ainda está pendente no Supabase. A configuração Confirm email precisa de ser corrigida no projeto.",
         invalid_credentials: "E-mail ou palavra-passe incorretos.",
-        user_already_exists: "Já existe uma conta com este e-mail. Entre na sua conta.",
-        email_exists: "Já existe uma conta com este e-mail. Entre na sua conta.",
+        user_already_exists: "Já existe uma conta com este e-mail. Entre na sua conta ou utilize outro endereço.",
+        email_exists: "Já existe uma conta com este e-mail. Entre na sua conta ou utilize outro endereço.",
         over_email_send_rate_limit: "Demasiadas tentativas. Tente novamente mais tarde."
       };
       authMessage = messages[error.code] || error.message || "Não foi possível autenticar.";
@@ -557,6 +582,15 @@ function auth() {
       button.disabled = false;
       button.textContent = signup ? "Criar conta gratuita" : "Entrar";
     }
+  });
+  document.querySelector("#demo-login").addEventListener("click", async () => {
+    demoMode = true;
+    localStorage.setItem("lifelock-demo-mode", "1");
+    user = { id: "demo-local", email: "demo@lifelock.local", user_metadata: { full_name: "Demonstração" } };
+    await load();
+    await refreshNativeStatus();
+    await loadPartnerData();
+    render();
   });
   document.querySelector("#forgot").addEventListener("click", async () => {
     const email = document.querySelector('[name="email"]')?.value.trim();
@@ -673,9 +707,10 @@ function navItem(key, label, symbol) {
 
 function layout(content) {
   const name = profileName();
+  if (demoMode) content = '<div class="notice">Modo demonstração: os dados ficam guardados apenas neste dispositivo e não são sincronizados com o Supabase.</div>' + content;
   app.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div>' +
     '<nav>' + navItem("home", "Início", "⌂") + navItem("protection", "Proteção", "⬡") + navItem("routine", "Rotina", "▦") + navItem("focus", "Foco", "◎") + navItem("progress", "Progresso", "↗") + navItem("settings", "Definições", "⚙") + '</nav>' +
-    '<div class="sidebar-bottom"><div class="user-chip">' + mascot("avatar") + '<div><b>' + esc(name) + '</b><small>Conta gratuita</small></div></div><button class="text-button" id="logout">Terminar sessão</button></div></aside>' +
+    '<div class="sidebar-bottom"><div class="user-chip">' + mascot("avatar") + '<div><b>' + esc(name) + '</b><small>' + (demoMode ? "Demonstração local" : "Conta gratuita") + '</small></div></div><button class="text-button" id="logout">' + (demoMode ? "Sair da demonstração" : "Terminar sessão") + '</button></div></aside>' +
     '<main class="main-area"><header class="topbar"><div><span class="eyebrow">O SEU DIA, COM INTENÇÃO</span><h2>Olá, ' + esc(name) + '.</h2></div><div class="topbar-right"><span class="date-label">' + new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long" }).format(new Date()) + '</span><span class="online-dot"></span></div></header>' +
     content + '<footer class="app-footer">LIFELOCK · Gratuito · Os seus dados pertencem-lhe</footer></main>' +
     '<nav class="mobile-nav">' + navItem("home", "Início", "⌂") + navItem("protection", "Proteção", "⬡") + navItem("routine", "Rotina", "▦") + navItem("focus", "Foco", "◎") + navItem("settings", "Perfil", "⚙") + '</nav></div>';
@@ -686,6 +721,15 @@ function layout(content) {
     render();
   }));
   document.querySelector("#logout").addEventListener("click", async () => {
+    if (demoMode) {
+      demoMode = false;
+      localStorage.removeItem("lifelock-demo-mode");
+      user = null;
+      data = fresh();
+      authMode = "signup";
+      auth();
+      return;
+    }
     await supabase.auth.signOut();
     user = null;
     data = fresh();
@@ -1029,6 +1073,14 @@ function bind() {
 supabase.auth.getSession().then(async result => {
   user = result.data.session?.user || null;
   if (user) {
+    demoMode = false;
+    localStorage.removeItem("lifelock-demo-mode");
+    await load();
+    await refreshNativeStatus();
+    await loadPartnerData();
+    render();
+  } else if (demoMode) {
+    user = { id: "demo-local", email: "demo@lifelock.local", user_metadata: { full_name: "Demonstração" } };
     await load();
     await refreshNativeStatus();
     await loadPartnerData();
@@ -1039,6 +1091,8 @@ supabase.auth.onAuthStateChange((event, session) => {
   // Do not await Supabase operations inside its auth callback.
   setTimeout(async () => {
   if (event === "SIGNED_IN" && session?.user && (!user || user.id !== session.user.id)) {
+    demoMode = false;
+    localStorage.removeItem("lifelock-demo-mode");
     user = session.user;
     await load();
     await refreshNativeStatus();
@@ -1046,6 +1100,8 @@ supabase.auth.onAuthStateChange((event, session) => {
     render();
   }
   if (event === "SIGNED_OUT") {
+    demoMode = false;
+    localStorage.removeItem("lifelock-demo-mode");
     user = null;
     data = fresh();
     authMode = "login";
