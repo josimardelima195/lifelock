@@ -74,3 +74,9 @@ A chave publishable no cliente é pública por conceção. Nunca colocar service
 
 ## Extensão Chrome/Edge
 Veja [extension/README.md](extension/README.md). As regras são locais e não substituem o filtro DNS nativo. As sessões de foco do Windows também utilizam a lista de processos selecionados, quando o bloqueador está ativo; guarde o trabalho antes de iniciar.
+
+## Android distribution and Play Protect
+
+Debug APKs are CI-only and are not published as downloadable Releases. A signed release APK is built only when these GitHub Actions repository secrets exist: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit the keystore or passwords to the repository. The signing key must be backed up securely and reused for every update to preserve Android update compatibility.
+
+Generate a private key locally with Android Studio's Generate Signed Bundle/APK wizard or `keytool`, then add the keystore's base64 bytes and passwords under GitHub → Settings → Secrets and variables → Actions. A release signature does not guarantee Play Protect approval. Because LIFELOCK uses Accessibility and VPN capabilities, public distribution should go through Google Play Console internal testing and the required sensitive-permission declarations, privacy policy, and review. Do not instruct users to disable Play Protect.

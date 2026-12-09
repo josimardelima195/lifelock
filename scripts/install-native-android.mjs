@@ -100,4 +100,31 @@ if (!main.includes("registerPlugin(LifelockProtectionPlugin.class)")) {
   main = main.replace(classPattern, "$1\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(LifelockProtectionPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n");
   fs.writeFileSync(mainPath, main);
 }
+// Configure release signing only when a private keystore is supplied by CI secrets.
+const appGradlePath = path.join(android, "app", "build.gradle");
+if (!fs.existsSync(appGradlePath)) throw new Error("Android app Gradle file was not generated.");
+let appGradle = fs.readFileSync(appGradlePath, "utf8");
+if (!appGradle.includes("LIFELOCK_RELEASE_SIGNING")) {
+  if (!appGradle.includes("android {")) throw new Error("Unexpected Android Gradle structure; release signing was not configured.");
+  const signingBlock = [
+    "android {",
+    "    // LIFELOCK_RELEASE_SIGNING",
+    "    signingConfigs {",
+    "      release {",
+    "        def keystorePath = System.getenv(\"ANDROID_KEYSTORE_PATH\")",
+    "        if (keystorePath != null && !keystorePath.isBlank()) {",
+    "          storeFile file(keystorePath)",
+    "          storePassword System.getenv(\"ANDROID_KEYSTORE_PASSWORD\")",
+    "          keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")",
+    "          keyPassword System.getenv(\"ANDROID_KEY_PASSWORD\")",
+    "        }",
+    "      }",
+    "    }"
+  ].join("\\n");
+  appGradle = appGradle.replace("android {", signingBlock);
+  const releaseBlock = /(buildTypes\\s*\\{[\\s\\S]*?release\\s*\\{)/;
+  if (!releaseBlock.test(appGradle)) throw new Error("Release build type was not found; release signing was not configured.");
+  appGradle = appGradle.replace(releaseBlock, "$1\\n            if (System.getenv(\\\"ANDROID_KEYSTORE_PATH\\\")) {\\n                signingConfig signingConfigs.release\\n            }");
+  fs.writeFileSync(appGradlePath, appGradle);
+}
 console.log("LIFELOCK native Android protection files installed.");
