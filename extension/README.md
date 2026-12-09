@@ -1,0 +1,2 @@
+# Extensão Chrome/Edge
+Descarregue o ZIP do repositório, extraia-o e abra chrome://extensions ou edge://extensions. Ative modo de programador, clique Carregar sem compactação e escolha a pasta extension. Abra o ícone LIFELOCK, configure e guarde. Regras locais por domínio/URL, atualizadas a cada minuto. Não sincroniza com Supabase nesta versão, não analisa imagens ou mensagens, não bloqueia aplicações do sistema nem impede remoção. Canais/feeds sem URL própria podem escapar ao filtro. Teste antes de depender dela.

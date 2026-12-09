@@ -1,0 +1,1 @@
+chrome.storage.local.get("settings").then(x=>{if(x.settings?.message)document.querySelector("#message").textContent=String(x.settings.message).slice(0,150);});
