@@ -71,7 +71,13 @@ public class BlockActivity extends Activity {
         );
         buttonParams.topMargin = 42;
         root.addView(back, buttonParams);
-        back.setOnClickListener(v -> finish());
+        back.setOnClickListener(v -> {
+            android.content.Intent home = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+            home.addCategory(android.content.Intent.CATEGORY_HOME);
+            home.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(home); } catch (Exception ignored) { }
+            finish();
+        });
 
         setContentView(root);
     }

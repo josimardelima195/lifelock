@@ -22,7 +22,7 @@ public class AppGuardAccessibilityService extends AccessibilityService {
         if (packageName.equals(getPackageName())) return;
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        if (isEmergencyPackage(packageName)) return;
+        if (isAllowed(packageName, prefs)) return;
         if (isWakeCheckinRequired(prefs)) {
             long now = System.currentTimeMillis();
             if (now - lastLaunchAt >= 900) {
@@ -35,7 +35,6 @@ public class AppGuardAccessibilityService extends AccessibilityService {
         }
         if (!prefs.getBoolean("appBlockingEnabled", true)) return;
         if (!isScheduleActive(prefs) && !isFocusModeActive(prefs)) return;
-        if (isAllowed(packageName, prefs)) return;
         if (!isBlocked(packageName, prefs)) return;
 
         long now = System.currentTimeMillis();
@@ -53,6 +52,16 @@ public class AppGuardAccessibilityService extends AccessibilityService {
     }
 
     private boolean isEmergencyPackage(String packageName) {
+        try {
+            android.telecom.TelecomManager telecom = (android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE);
+            if (telecom != null && packageName.equals(telecom.getDefaultDialerPackage())) return true;
+            if (packageName.equals(android.provider.Telephony.Sms.getDefaultSmsPackage(this))) return true;
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo resolved = getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            if (resolved != null && resolved.activityInfo != null && packageName.equals(resolved.activityInfo.packageName)) return true;
+            android.content.pm.ApplicationInfo info = getPackageManager().getApplicationInfo(packageName, 0);
+            if ((info.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 && (packageName.contains("permissioncontroller") || packageName.contains("packageinstaller") || packageName.endsWith(".settings") || packageName.endsWith(".systemui"))) return true;
+        } catch (Exception ignored) { }
         return packageName.equals("com.android.phone") ||
             packageName.equals("com.android.server.telecom") ||
             packageName.equals("com.android.dialer") ||

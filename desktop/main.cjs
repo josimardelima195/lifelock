@@ -107,7 +107,7 @@ function processNames(settings) {
 
 function enforceBlockedApps() {
   const settings = readSettings();
-  if (!settings.appBlockingEnabled || !scheduleIsActive(settings.schedule)) return;
+  if (!settings.appBlockingEnabled || (!scheduleIsActive(settings.schedule) && !(Number(settings.focusModeUntil)>Date.now()))) return;
   const names = processNames(settings);
   if (!names.length) return;
   const encoded = Buffer.from(JSON.stringify(names), "utf8").toString("base64");
@@ -163,6 +163,7 @@ ipcMain.handle("windows:saveProtectionSettings", (_, incoming) => {
   enforceBlockedApps();
   return { saved: true };
 });
+ipcMain.handle("windows:setFocusMode", (_, payload) => { const settings=readSettings(); const until=Number(payload?.until)||0; settings.focusModeUntil=Math.max(0, Math.min(until, Date.now()+24*60*60*1000)); writeSettings(settings); return {active:settings.focusModeUntil>Date.now()}; });
 ipcMain.handle("windows:requestVpnPermission", () => ({ granted: true }));
 ipcMain.handle("windows:startAdultFilter", () => {
   runElevatedScript("enable-adult-dns.ps1");

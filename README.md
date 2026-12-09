@@ -71,3 +71,6 @@ A chave publishable no cliente é pública por conceção. Nunca colocar service
 - A criação de conta inicia a sessão imediatamente quando o projeto Supabase tem Confirm email desativado. Não é possível alterar essa opção pelo cliente público. Antes de desligá-la, revise os convites de parceiros que atualmente dependem do e-mail da conta: um endereço não verificado não comprova sua titularidade.
 - Coloque o WebP animado original em `src/assets/lion-mascot.webp`. O Vite o incorpora automaticamente em todos os builds. Sem o ficheiro, o mascote vetorial anterior continua a funcionar.
 - O armazenamento local está isolado pelo ID da conta. Os dados anteriormente sincronizados são recuperados do Supabase; a chave local antiga é mantida sem importação automática para evitar misturar contas.
+
+## Extensão Chrome/Edge
+Veja [extension/README.md](extension/README.md). As regras são locais e não substituem o filtro DNS nativo. As sessões de foco do Windows também utilizam a lista de processos selecionados, quando o bloqueador está ativo; guarde o trabalho antes de iniciar.

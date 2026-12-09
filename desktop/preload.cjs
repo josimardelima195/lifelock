@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lifelockWindows", {
+  setFocusMode: payload => ipcRenderer.invoke("windows:setFocusMode", payload),
   getInstalledApps: () => ipcRenderer.invoke("windows:getInstalledApps"),
   getProtectionStatus: () => ipcRenderer.invoke("windows:getProtectionStatus"),
   saveProtectionSettings: settings => ipcRenderer.invoke("windows:saveProtectionSettings", settings),

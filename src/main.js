@@ -290,7 +290,7 @@ async function syncNativeRules() {
 
 
 async function setNativeFocusMode(active, durationSeconds = 0) {
-  if (!isAndroid || typeof NativeProtection.setFocusMode !== "function") return;
+  if (!isNative || typeof NativeProtection.setFocusMode !== "function") return;
   try {
     await NativeProtection.setFocusMode({
       until: active ? Date.now() + Math.max(0, Number(durationSeconds) || 0) * 1000 : 0
@@ -757,7 +757,7 @@ function protectionPage() {
     '<section class="panel"><p class="eyebrow">EXCEÇÕES E LISTA PERSONALIZADA</p><h3>Sites que deseja bloquear</h3><form id="domain-form" class="inline-form"><input name="domain" placeholder="Ex.: exemplo.com" required ' + (strictLocked ? "disabled" : "") + '><button class="btn secondary" ' + (strictLocked ? "disabled" : "") + '>Adicionar</button></form>' +
     '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover" ' + (strictLocked ? "disabled" : "") + '>×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
     (isAndroid ? '<div class="emergency-note"><b>Exceções essenciais protegidas</b><small>Chamadas telefónicas, SMS, aplicações de emergência e relógio permanecem permitidos pelo bloqueador de aplicações.</small></div>' : '<div class="emergency-note"><b>Windows</b><small>O LIFELOCK fecha os processos selecionados durante o horário definido. Guarde o trabalho antes de ativar o bloqueio.</small></div>') + '</section>' +
-    (!nativeReady ? '<div class="notice">Está na versão web. O bloqueio de aplicações e o filtro DNS exigem a aplicação Android ou Windows.</div>' : isWindows ? '<div class="notice">No Windows, o filtro DNS altera as definições de rede com autorização de administrador. O bloqueio de aplicações fecha processos selecionados enquanto o LIFELOCK permanece em execução na área de notificação.</div>' : '') +
+    (!nativeReady ? '<section class="panel"><p class="eyebrow">CHROME E EDGE</p><h3>Proteção no navegador</h3><p class="muted">A extensão LIFELOCK bloqueia domínios, Shorts, Reels e páginas de pesquisa. O site sozinho não consegue bloquear outros programas.</p><a class="btn primary" href="https://github.com/josimardelima195/lifelock/tree/main/extension" target="_blank" rel="noopener">Instalar extensão LIFELOCK</a><p class="tiny muted">As regras da extensão são configuradas localmente no navegador.</p></section>' : isWindows ? '<div class="notice">No Windows, o filtro DNS altera as definições de rede com autorização de administrador. O bloqueio de aplicações fecha processos selecionados enquanto o LIFELOCK permanece em execução na área de notificação.</div>' : '') +
     (strictLocked ? '<div class="notice">Modo rigoroso ativo: as regras não podem ser alteradas dentro do LIFELOCK até terminar este horário.</div>' + (ownedPartnerLink?.status === "accepted" ? '<button class="btn secondary" id="request-partner-approval">Pedir aprovação ao parceiro</button>' : '') : '') +
     '<div class="notice subtle-notice">' + (isWindows ? "No Windows, o utilizador ou um administrador ainda pode fechar a aplicação ou alterar o DNS nas definições do sistema." : "O LIFELOCK não consegue impedir absolutamente a desinstalação num Android pessoal comum. Para bloqueio administrativo resistente à remoção é necessário configurar o dispositivo como dispositivo gerido, com autorização própria.") + '</div>';
 }
