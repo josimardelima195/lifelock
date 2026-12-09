@@ -120,11 +120,11 @@ if (!appGradle.includes("LIFELOCK_RELEASE_SIGNING")) {
     "        }",
     "      }",
     "    }"
-  ].join("\\n");
+  ].join("\n");
   appGradle = appGradle.replace("android {", signingBlock);
-  const releaseBlock = /(buildTypes\\s*\\{[\\s\\S]*?release\\s*\\{)/;
+  const releaseBlock = /(buildTypes\s*\{[\s\S]*?release\s*\{)/;
   if (!releaseBlock.test(appGradle)) throw new Error("Release build type was not found; release signing was not configured.");
-  appGradle = appGradle.replace(releaseBlock, "$1\\n            if (System.getenv(\\\"ANDROID_KEYSTORE_PATH\\\")) {\\n                signingConfig signingConfigs.release\\n            }");
+  appGradle = appGradle.replace(releaseBlock, "$1\n            if (System.getenv(\"ANDROID_KEYSTORE_PATH\")) {\n                signingConfig signingConfigs.release\n            }");
   fs.writeFileSync(appGradlePath, appGradle);
 }
 console.log("LIFELOCK native Android protection files installed.");
