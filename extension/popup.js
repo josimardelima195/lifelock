@@ -1,6 +1,0 @@
-import {defaults} from "./core.js";
-const f=document.querySelector("form"),status=document.querySelector("#status");let s={...defaults,...(await chrome.storage.local.get("settings")).settings};
-for(const [k,v] of Object.entries(s)){const el=f.elements.namedItem(k);if(el){if(el.type==="checkbox")el.checked=Boolean(v);else el.value=v;}}
-function read(){const n={...s};for(const k of Object.keys(defaults)){const el=f.elements.namedItem(k);if(el)n[k]=el.type==="checkbox"?el.checked:el.value;}return n;}
-async function save(n){try{s=n;await chrome.storage.local.set({settings:s});await chrome.runtime.sendMessage({type:"refresh"});const {lastError}=await chrome.storage.local.get("lastError");status.textContent=lastError?"Falha: "+lastError:"Proteção guardada. "+(s.focusUntil>Date.now()?"Foco ativo até "+new Date(s.focusUntil).toLocaleTimeString():"");}catch(e){status.textContent=String(e);}}
-f.onsubmit=e=>{e.preventDefault();save(read());};document.querySelector("#focus").onclick=()=>save({...read(),focusUntil:Date.now()+25*60000});document.querySelector("#stop").onclick=()=>save({...read(),focusUntil:0});status.textContent=s.focusUntil>Date.now()?"Foco ativo.":"Configure e guarde as regras.";

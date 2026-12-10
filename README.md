@@ -51,7 +51,8 @@ Limitações Windows: o bloqueio de aplicações fecha processos periodicamente;
 - No Android, o DNS Privado pode ser alterado pelo próprio utilizador nas definições do sistema; o LIFELOCK não bloqueia definições do dispositivo.
 - O check-in de fotografia é uma confirmação pessoal: o LIFELOCK não valida automaticamente se a fotografia mostra uma Bíblia, caderno ou atividade. A imagem não é enviada pelo LIFELOCK.
 - O bloqueio de aplicações Android requer que o utilizador ative o serviço de acessibilidade. O Android pode permitir que o utilizador o desligue.
-- O parceiro de responsabilidade aprova alterações dentro do LIFELOCK; não impede que alguém desligue permissões diretamente nas definições do Android ou desinstale a aplicação.
+- A barreira opcional de desinstalação usa o administrador de dispositivo do Android e exige consentimento; a pessoa ainda pode desligá-lo nas Definições, usar modo de segurança ou repor o telefone.
+- O parceiro de responsabilidade aprova alterações dentro do LIFELOCK; não impede que alguém desligue permissões diretamente nas definições do Android.
 - Um APK comum não pode impedir absolutamente a sua própria desinstalação. Isso exige provisionamento do dispositivo como Device Owner (gestão do dispositivo), algo que não deve ser ativado sem consentimento explícito e configuração administrativa.
 - Esta versão ainda não inclui uma aplicação iOS nativa. O LIFELOCK deve dizer isso claramente: um cliente iOS requer Family Controls/Managed Settings/DeviceActivity, entitlement aprovado pela Apple, autorização do utilizador e alvos de extensão Screen Time no Xcode. O site sozinho não bloqueia aplicações no iPhone.
 - O APK gerado pelo workflow é de depuração e não é uma versão assinada para distribuição na Play Store.

@@ -10,6 +10,7 @@ const packageDir = path.join(app, "java", "com", "lifelock", "app");
 fs.mkdirSync(packageDir, { recursive: true });
 for (const name of [
   "LifelockProtectionPlugin.java",
+  "LifelockDeviceAdminReceiver.java",
   "AppGuardAccessibilityService.java",
   "BlockActivity.java",
   "WakeCheckinActivity.java",
@@ -22,6 +23,7 @@ const valuesDir = path.join(app, "res", "values");
 fs.mkdirSync(xmlDir, { recursive: true });
 fs.mkdirSync(valuesDir, { recursive: true });
 fs.copyFileSync(path.join(root, "native", "android", "lifelock_accessibility_service.xml"), path.join(xmlDir, "lifelock_accessibility_service.xml"));
+fs.copyFileSync(path.join(root, "native", "android", "lifelock_device_admin.xml"), path.join(xmlDir, "lifelock_device_admin.xml"));
 fs.copyFileSync(path.join(root, "native", "android", "lifelock_strings.xml"), path.join(valuesDir, "lifelock_strings.xml"));
 
 const settingsGradlePath = path.join(android, "settings.gradle");
@@ -64,6 +66,8 @@ const components = [
   "        <activity\n            android:name=\".WakeCheckinActivity\"\n            android:exported=\"false\"\n            android:excludeFromRecents=\"true\"\n            android:launchMode=\"singleTop\"\n            android:theme=\"@android:style/Theme.Material.NoActionBar\" />",
   "        <service\n            android:name=\".AppGuardAccessibilityService\"\n            android:permission=\"android.permission.BIND_ACCESSIBILITY_SERVICE\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"android.accessibilityservice.AccessibilityService\" />\n            </intent-filter>\n            <meta-data\n                android:name=\"android.accessibilityservice\"\n                android:resource=\"@xml/lifelock_accessibility_service\" />\n        </service>",
 ];
+components.splice(2, 0, "        <receiver\n            android:name=\".LifelockDeviceAdminReceiver\"\n            android:permission=\"android.permission.BIND_DEVICE_ADMIN\"\n            android:exported=\"true\">\n            <meta-data\n                android:name=\"android.app.device_admin\"\n                android:resource=\"@xml/lifelock_device_admin\" />\n            <intent-filter>\n                <action android:name=\"android.app.action.DEVICE_ADMIN_ENABLED\" />\n            </intent-filter>\n        </receiver>");
+
 if (!manifest.includes('android:name=".BlockActivity"')) {
   manifest = manifest.replace("</application>", components.join("\n") + "\n    </application>");
 }

@@ -813,6 +813,7 @@ function protectionPage() {
     '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (isWindows ? (accessReady ? "Monitorização de processos ativa." : "Ative o bloqueio e escolha aplicações.") : (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.")) + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
     '<div class="button-row"><button class="btn secondary" id="load-apps">Escolher aplicações</button><button class="btn secondary" id="setup-accessibility">' + (isWindows ? (accessReady ? "Ver estado" : "Ativar bloqueio") : (accessReady ? "Ver permissão" : "Ativar acessibilidade")) + '</button></div>' +
     '<div id="installed-apps" class="installed-apps">' + (installedApps.length ? renderInstalledApps() : '<p class="tiny muted">' + (isWindows ? "Abra primeiro as aplicações que deseja selecionar; o Windows apresenta aqui os processos com janela aberta." : "Carregue a lista para selecionar Instagram, TikTok, jogos e outras aplicações.") + '</p>') + '</div></section></div>' +
+    (isAndroid ? '<section class="panel"><p class="eyebrow">BARREIRA DE REMOÇÃO</p><h3>Proteção contra desinstalação</h3><p class="muted">Opcional. O Android pedirá ativação explícita do administrador do dispositivo. Com ele ativo, é preciso desativá-lo nas Definições antes de remover o LIFELOCK. Esta barreira não bloqueia as Definições, modo de segurança ou reposição do telefone.</p><label class="switch-row"><span><b>Ativar barreira no Android</b><small>' + (nativeStatus.uninstallProtection ? "Administrador do dispositivo ativo." : "Desativado até autorizar no aviso do Android.") + '</small></span><input id="uninstall-protection-toggle" type="checkbox" ' + (nativeStatus.uninstallProtection ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label></section>' : '') +
     '<section class="panel"><p class="eyebrow">DESPERTAR COM INTENÇÃO</p><h3>Check-in ao acordar</h3><p class="muted">No primeiro desbloqueio depois da hora de acordar, o LIFELOCK pode pedir uma confirmação ou uma fotografia antes de permitir continuar.</p><label class="switch-row"><span><b>Ativar check-in de despertar</b><small>Usa o serviço de acessibilidade e a hora de acordar definida.</small></span><input id="wake-checkin-toggle" type="checkbox" ' + (p.wakeCheckinEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label><label class="switch-row"><span><b>Exigir fotografia</b><small>Abre a câmara do dispositivo; o LIFELOCK não analisa nem valida a imagem.</small></span><input id="wake-photo-toggle" type="checkbox" ' + (p.wakePhotoRequired ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label></section>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">HORÁRIOS E DISCIPLINA</p><h3>Quando bloquear?</h3></div><span class="time-chip">' + esc(p.schedule.start) + ' – ' + esc(p.schedule.end) + '</span></div>' +
     '<label class="switch-row"><span><b>Ativar horário de bloqueio</b><small>Quando desligado, o bloqueador de aplicações fica inativo.</small></span><input id="schedule-enabled" type="checkbox" ' + (p.schedule.enabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
@@ -1046,6 +1047,16 @@ function bind() {
   });
 
   document.querySelector("#setup-accessibility")?.addEventListener("click", () => isWindows ? enableWindowsAppBlocking() : openAndroidSetting("openAccessibilitySettings"));
+  document.querySelector("#uninstall-protection-toggle")?.addEventListener("change", async event => {
+    try {
+      const result = await NativeProtection.setUninstallProtection({ enabled: event.target.checked });
+      await refreshNativeStatus();
+      toast(result?.active ? "Barreira ativada" : "Barreira desligada", result?.active ? "Desative o administrador do Android nas Definições antes de remover a aplicação." : "A desinstalação volta a estar disponível.");
+    } catch (error) {
+      toast("Não foi possível alterar a barreira", error.message || "Tente novamente.");
+    }
+    render();
+  });
   document.querySelector("#setup-battery")?.addEventListener("click", () => openAndroidSetting("openBatterySettings"));
 
   document.querySelector("#load-apps")?.addEventListener("click", async () => {

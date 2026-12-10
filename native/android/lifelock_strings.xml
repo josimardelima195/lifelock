@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="lifelock_accessibility_description">O LIFELOCK identifica quando uma aplicação selecionada é aberta durante os horários de bloqueio e apresenta o ecrã de pausa. Não lê o conteúdo das páginas nem as mensagens.</string>
-</resources>

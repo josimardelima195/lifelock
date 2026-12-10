@@ -1,5 +1,6 @@
 package com.lifelock.app;
 
+import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -14,6 +15,7 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONArray;
@@ -85,6 +87,7 @@ public class LifelockProtectionPlugin extends Plugin {
         android.content.SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSObject result = new JSObject();
         result.put("privateDnsActive", isFamilyPrivateDnsActive());
+        result.put("uninstallProtection", isDeviceAdminActive());
         result.put("accessibilityEnabled", isAccessibilityEnabled());
         result.put("adultFilterEnabled", prefs.getBoolean("adultFilterEnabled", true));
         result.put("appBlockingEnabled", prefs.getBoolean("appBlockingEnabled", true));
@@ -92,6 +95,39 @@ public class LifelockProtectionPlugin extends Plugin {
         result.put("blockedCount", countJsonArray(prefs.getString("blockedPackages", "[]")));
         result.put("focusModeActive", prefs.getLong("focusModeUntil", 0L) > System.currentTimeMillis());
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setUninstallProtection(PluginCall call) {
+        boolean enable = call.getBoolean("enabled", false);
+        DevicePolicyManager manager = (DevicePolicyManager) getContext().getSystemService(Context.DEVICE_POLICY_SERVICE);
+        ComponentName admin = new ComponentName(getContext(), LifelockDeviceAdminReceiver.class);
+        if (enable && manager.isAdminActive(admin)) {
+            JSObject result = new JSObject();
+            result.put("active", true);
+            call.resolve(result);
+            return;
+        }
+        if (enable) {
+            Intent intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+            intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin);
+            intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "O Android pedirá consentimento. Com a proteção ativa, desative o administrador nas Definições antes de remover o LIFELOCK.");
+            startActivityForResult(call, intent, "handleDeviceAdminRequest");
+            return;
+        }
+        if (manager.isAdminActive(admin)) manager.removeActiveAdmin(admin);
+        JSObject result = new JSObject();
+        result.put("active", manager.isAdminActive(admin));
+        call.resolve(result);
+    }
+
+    @ActivityCallback
+    private void handleDeviceAdminRequest(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject response = new JSObject();
+        response.put("active", isDeviceAdminActive());
+        call.resolve(response);
     }
 
     @PluginMethod
@@ -142,6 +178,11 @@ public class LifelockProtectionPlugin extends Plugin {
         } catch (Exception error) {
             call.reject("Não foi possível abrir as definições do Android.", error);
         }
+    }
+
+    private boolean isDeviceAdminActive() {
+        DevicePolicyManager manager = (DevicePolicyManager) getContext().getSystemService(Context.DEVICE_POLICY_SERVICE);
+        return manager.isAdminActive(new ComponentName(getContext(), LifelockDeviceAdminReceiver.class));
     }
 
     private boolean isFamilyPrivateDnsActive() {
