@@ -5,19 +5,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.net.VpnService;
-import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.TextUtils;
 
-import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONArray;
@@ -88,7 +84,7 @@ public class LifelockProtectionPlugin extends Plugin {
     public void getProtectionStatus(PluginCall call) {
         android.content.SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSObject result = new JSObject();
-        result.put("vpnRunning", AdultDnsVpnService.isRunning());
+        result.put("privateDnsActive", isFamilyPrivateDnsActive());
         result.put("accessibilityEnabled", isAccessibilityEnabled());
         result.put("adultFilterEnabled", prefs.getBoolean("adultFilterEnabled", true));
         result.put("appBlockingEnabled", prefs.getBoolean("appBlockingEnabled", true));
@@ -96,45 +92,6 @@ public class LifelockProtectionPlugin extends Plugin {
         result.put("blockedCount", countJsonArray(prefs.getString("blockedPackages", "[]")));
         result.put("focusModeActive", prefs.getLong("focusModeUntil", 0L) > System.currentTimeMillis());
         call.resolve(result);
-    }
-
-    @PluginMethod
-    public void requestVpnPermission(PluginCall call) {
-        Intent intent = VpnService.prepare(getContext());
-        if (intent == null) {
-            JSObject result = new JSObject();
-            result.put("granted", true);
-            call.resolve(result);
-            return;
-        }
-        startActivityForResult(call, intent, "handleVpnPermission");
-    }
-
-    @ActivityCallback
-    private void handleVpnPermission(PluginCall call, ActivityResult result) {
-        JSObject response = new JSObject();
-        boolean granted = result.getResultCode() == android.app.Activity.RESULT_OK;
-        response.put("granted", granted);
-        call.resolve(response);
-    }
-
-    @PluginMethod
-    public void startAdultFilter(PluginCall call) {
-        try {
-            Intent intent = new Intent(getContext(), AdultDnsVpnService.class);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                getContext().startForegroundService(intent);
-            } else {
-                getContext().startService(intent);
-            }
-            getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putBoolean("vpnEnabled", true).apply();
-            JSObject result = new JSObject();
-            result.put("started", true);
-            call.resolve(result);
-        } catch (Exception error) {
-            call.reject("Não foi possível iniciar o filtro DNS.", error);
-        }
     }
 
     @PluginMethod
@@ -152,11 +109,12 @@ public class LifelockProtectionPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void stopAdultFilter(PluginCall call) {
-        getContext().stopService(new Intent(getContext(), AdultDnsVpnService.class));
-        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean("vpnEnabled", false).apply();
-        call.resolve(new JSObject());
+    public void openPrivateDnsSettings(PluginCall call) {
+        Intent intent = new Intent("android.settings.PRIVATE_DNS_SETTINGS");
+        if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+            intent = new Intent(Settings.ACTION_WIRELESS_SETTINGS);
+        }
+        openSettings(call, intent);
     }
 
     @PluginMethod
@@ -183,6 +141,17 @@ public class LifelockProtectionPlugin extends Plugin {
             call.resolve(new JSObject());
         } catch (Exception error) {
             call.reject("Não foi possível abrir as definições do Android.", error);
+        }
+    }
+
+    private boolean isFamilyPrivateDnsActive() {
+        if (android.os.Build.VERSION.SDK_INT < 28) return false;
+        try {
+            String mode = Settings.Global.getString(getContext().getContentResolver(), "private_dns_mode");
+            String hostname = Settings.Global.getString(getContext().getContentResolver(), "private_dns_specifier");
+            return "hostname".equals(mode) && "family.cloudflare-dns.com".equalsIgnoreCase(hostname);
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
