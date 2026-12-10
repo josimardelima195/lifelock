@@ -646,7 +646,6 @@ function renderOnboarding() {
       (isAndroid ? '<div class="permission-list">' +
         permissionRow("Filtro de conteúdo adulto", "VPN local para filtrar domínios adultos conhecidos.", "VPN", nativeStatus.vpnRunning) +
         permissionRow("Bloqueio de aplicações", "Serviço de acessibilidade para detetar a aplicação aberta.", "ACCESS", nativeStatus.accessibilityEnabled) +
-        permissionRow("Estatísticas de utilização", "Acesso de utilização para calcular tempo por aplicação.", "USAGE", nativeStatus.usageAccess) +
         permissionRow("Lembretes", "Notificações para os horários das suas atividades.", "NOTIFY", false) +
       '</div>' : isWindows ? '<div class="permission-list">' +
         permissionRow("Filtro DNS familiar", "Altera o DNS da rede para Cloudflare Family; o Windows pedirá autorização de administrador.", "VPN", nativeStatus.vpnRunning) +
@@ -710,7 +709,6 @@ function renderOnboarding() {
   if (onboardingStep === 2 && isAndroid) {
     document.querySelector("#grant-vpn")?.addEventListener("click", requestVpnAndStart);
     document.querySelector("#grant-accessibility")?.addEventListener("click", () => openAndroidSetting("openAccessibilitySettings"));
-    document.querySelector("#grant-usage")?.addEventListener("click", () => openAndroidSetting("openUsageAccessSettings"));
     document.querySelector("#grant-notifications")?.addEventListener("click", async () => { const granted = await requestReminderPermission(); toast(granted ? "Lembretes ativados" : "Permissão não concedida", granted ? "Os lembretes podem ser programados." : "Ative as notificações nas definições do dispositivo."); });
   } else if (onboardingStep === 2 && isWindows) {
     document.querySelector("#grant-vpn")?.addEventListener("click", requestVpnAndStart);
@@ -796,7 +794,6 @@ function protectionPage() {
   const nativeReady = isNative;
   const adultReady = !!nativeStatus.vpnRunning;
   const accessReady = !!nativeStatus.accessibilityEnabled;
-  const usageReady = !!nativeStatus.usageAccess;
   return '<section class="page-intro"><p class="eyebrow">CENTRAL DE SEGURANÇA</p><h1>Proteja o seu ambiente.</h1><p>Ative os filtros, escolha as aplicações e defina os horários em que deseja manter as distrações afastadas.</p></section>' +
     '<section class="protection-overview"><div class="protection-shield">⬡</div><div><b>' + ((adultReady || accessReady) ? "Proteção parcialmente ativa" : "As proteções ainda não estão completas") + '</b><small>O LIFELOCK mostra separadamente o estado de cada permissão.</small></div><span class="status-pill ' + ((adultReady || accessReady) ? "on" : "") + '">' + ((adultReady || accessReady) ? "ATIVO" : "CONFIGURAR") + '</span></section>' +
     '<div class="content-grid protection-grid">' +
@@ -815,7 +812,7 @@ function protectionPage() {
     '<div class="field-grid"><label>Início do bloqueio<input id="schedule-start" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.start) + '"></label><label>Fim do bloqueio<input id="schedule-end" type="time" ' + (strictLocked ? "disabled" : "") + ' value="' + esc(p.schedule.end) + '"></label></div>' +
     '<div class="days-picker">' + weekdays.map(day => '<label><input type="checkbox" class="schedule-day" ' + (strictLocked ? "disabled" : "") + ' value="' + day.id + '" ' + (days.includes(day.id) ? "checked" : "") + '><span>' + day.label + '</span></label>').join("") + '</div>' +
     '<label class="switch-row"><span><b>Modo rigoroso</b><small>Durante o horário, impede alterações às regras dentro do LIFELOCK.</small></span><input id="strict-toggle" type="checkbox" ' + (p.strictMode ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
-    '<div class="button-row"><button class="btn primary" id="save-protection" ' + (strictLocked ? "disabled" : "") + '>Guardar regras</button>' + (isWindows ? "" : '<button class="btn secondary" id="setup-usage">' + (usageReady ? "Acesso de utilização ativo" : "Ativar estatísticas de uso") + '</button>') + '<button class="btn secondary" id="setup-battery">Otimizar funcionamento</button></div></section>' +
+    '<div class="button-row"><button class="btn primary" id="save-protection" ' + (strictLocked ? "disabled" : "") + '>Guardar regras</button>' + '<button class="btn secondary" id="setup-battery">Otimizar funcionamento</button></div></section>' +
     '<section class="panel"><p class="eyebrow">EXCEÇÕES E LISTA PERSONALIZADA</p><h3>Sites que deseja bloquear</h3><form id="domain-form" class="inline-form"><input name="domain" placeholder="Ex.: exemplo.com" required ' + (strictLocked ? "disabled" : "") + '><button class="btn secondary" ' + (strictLocked ? "disabled" : "") + '>Adicionar</button></form>' +
     '<div class="domain-list">' + (p.customDomains.length ? p.customDomains.map(domain => '<span class="domain-chip">' + esc(domain) + '<button data-remove-domain="' + esc(domain) + '" aria-label="Remover" ' + (strictLocked ? "disabled" : "") + '>×</button></span>').join("") : '<small class="muted">Ainda não adicionou domínios personalizados.</small>') + '</div>' +
     (isAndroid ? '<div class="emergency-note"><b>Exceções essenciais protegidas</b><small>Chamadas telefónicas, SMS, aplicações de emergência e relógio permanecem permitidos pelo bloqueador de aplicações.</small></div>' : isWindows ? '<div class="emergency-note"><b>Windows</b><small>O LIFELOCK fecha os processos selecionados durante o horário definido. Guarde o trabalho antes de ativar o bloqueio.</small></div>' : '<div class="emergency-note"><b>Limites da versão web</b><small>Esta página não bloqueia aplicações nem controla o DNS do dispositivo.</small></div>') + '</section>' +
@@ -1041,7 +1038,6 @@ function bind() {
   });
 
   document.querySelector("#setup-accessibility")?.addEventListener("click", () => isWindows ? enableWindowsAppBlocking() : openAndroidSetting("openAccessibilitySettings"));
-  document.querySelector("#setup-usage")?.addEventListener("click", () => openAndroidSetting("openUsageAccessSettings"));
   document.querySelector("#setup-battery")?.addEventListener("click", () => openAndroidSetting("openBatterySettings"));
 
   document.querySelector("#load-apps")?.addEventListener("click", async () => {
