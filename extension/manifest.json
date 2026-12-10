@@ -27,7 +27,9 @@
         "*://*.facebook.com/*",
         "*://web.whatsapp.com/*",
         "*://*.google.com/*",
-        "*://*.bing.com/*"
+        "*://*.bing.com/*",
+        "*://*.duckduckgo.com/*",
+        "*://search.yahoo.com/*"
       ],
       "js": [
         "content.js"

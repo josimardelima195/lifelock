@@ -52,7 +52,7 @@ Limitações Windows: o bloqueio de aplicações fecha processos periodicamente;
 - O bloqueio de aplicações Android requer que o utilizador ative o serviço de acessibilidade. O Android pode permitir que o utilizador o desligue.
 - O parceiro de responsabilidade aprova alterações dentro do LIFELOCK; não impede que alguém desligue permissões diretamente nas definições do Android ou desinstale a aplicação.
 - Um APK comum não pode impedir absolutamente a sua própria desinstalação. Isso exige provisionamento do dispositivo como Device Owner (gestão do dispositivo), algo que não deve ser ativado sem consentimento explícito e configuração administrativa.
-- O módulo iOS precisa de APIs Screen Time/Family Controls e entitlements da Apple.
+- Esta versão ainda não inclui uma aplicação iOS nativa. O LIFELOCK deve dizer isso claramente: um cliente iOS requer Family Controls/Managed Settings/DeviceActivity, entitlement aprovado pela Apple, autorização do utilizador e alvos de extensão Screen Time no Xcode. O site sozinho não bloqueia aplicações no iPhone.
 - O APK gerado pelo workflow é de depuração e não é uma versão assinada para distribuição na Play Store.
 
 ## Mascotes e foco
@@ -73,7 +73,7 @@ A chave publishable no cliente é pública por conceção. Nunca colocar service
 - O armazenamento local está isolado pelo ID da conta. Os dados anteriormente sincronizados são recuperados do Supabase; a chave local antiga é mantida sem importação automática para evitar misturar contas.
 
 ## Extensão Chrome/Edge
-Veja [extension/README.md](extension/README.md). As regras são locais e não substituem o filtro DNS nativo. As sessões de foco do Windows também utilizam a lista de processos selecionados, quando o bloqueador está ativo; guarde o trabalho antes de iniciar.
+Veja [extension/README.md](extension/README.md). Além dos domínios e páginas de distração, a extensão pode pausar URLs de pesquisa quando incluem termos editáveis, incluindo termos adultos. Esta verificação limita-se ao texto do URL em Google, Bing, DuckDuckGo e Yahoo; pode ter falsos positivos e não classifica imagens, vídeos ou resultados. As regras são locais e não substituem o filtro DNS nativo. As sessões de foco do Windows também utilizam a lista de processos selecionados, quando o bloqueador está ativo; guarde o trabalho antes de iniciar.
 
 ## Android distribution and Play Protect
 

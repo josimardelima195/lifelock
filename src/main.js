@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { normalizeDomain, estimateRecoveredHours, isWithinWindow } from "./core.js";
+import { passwordAuth } from "./auth-flow.js";
 import "./styles.css";
 
 // Vite bundles the animated mascot into the web and native builds when present.
@@ -10,7 +11,8 @@ const lionAsset = lionAssets["./assets/lion-mascot.webp"];
 
 const supabase = createClient(
   "https://qbmifwyajssefdzxxkwo.supabase.co",
-  "sb_publishable_k46qXvvRWFltwEBX39W6qg_7s62sGC-"
+  "sb_publishable_k46qXvvRWFltwEBX39W6qg_7s62sGC-",
+  { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
 );
 const isAndroid = Capacitor.isNativePlatform();
 const isWindows = !!window.lifelockWindows;
@@ -43,6 +45,12 @@ let tab = "home";
 let authMode = "signup";
 let authMessage = "";
 let demoMode = localStorage.getItem("lifelock-demo-mode") === "1";
+let ownedPartnerLink = null;
+let acceptedPartnerLinks = [];
+let partnerInvites = [];
+let partnerPendingRequests = [];
+let ownerUnlockRequests = [];
+let partnerDataError = "";
 let onboardingStep = 0;
 let installedApps = [];
 let nativeStatus = {};
@@ -356,6 +364,7 @@ async function openAndroidSetting(method) {
 
 async function loadPartnerData() {
   if (!user || demoMode) {
+    partnerDataError = "";
     ownedPartnerLink = null;
     acceptedPartnerLinks = [];
     partnerInvites = [];
@@ -364,18 +373,31 @@ async function loadPartnerData() {
     return;
   }
   const email = String(user.email || "").toLowerCase();
-  const [owned, accepted, invited, pending, ownRequests] = await Promise.all([
-    supabase.from("lifelock_partner_links").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(1),
-    supabase.from("lifelock_partner_links").select("*").eq("partner_user_id", user.id).eq("status", "accepted").order("created_at", { ascending: false }),
-    Promise.resolve({ data: [] }),
-    supabase.from("lifelock_unlock_requests").select("*").eq("partner_user_id", user.id).eq("status", "pending").order("created_at", { ascending: false }),
-    supabase.from("lifelock_unlock_requests").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(10)
-  ]);
-  ownedPartnerLink = owned.data?.[0] || null;
-  acceptedPartnerLinks = accepted.data || [];
-  partnerInvites = invited.data || [];
-  partnerPendingRequests = pending.data || [];
-  ownerUnlockRequests = ownRequests.data || [];
+  try {
+    const [owned, accepted, invited, pending, ownRequests] = await Promise.all([
+      supabase.from("lifelock_partner_links").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(1),
+      supabase.from("lifelock_partner_links").select("*").eq("partner_user_id", user.id).eq("status", "accepted").order("created_at", { ascending: false }),
+      Promise.resolve({ data: [] }),
+      supabase.from("lifelock_unlock_requests").select("*").eq("partner_user_id", user.id).eq("status", "pending").order("created_at", { ascending: false }),
+      supabase.from("lifelock_unlock_requests").select("*").eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(10)
+    ]);
+    const failed = [owned, accepted, invited, pending, ownRequests].find(result => result?.error);
+    if (failed) throw failed.error;
+    ownedPartnerLink = owned.data?.[0] || null;
+    acceptedPartnerLinks = accepted.data || [];
+    partnerInvites = invited.data || [];
+    partnerPendingRequests = pending.data || [];
+    ownerUnlockRequests = ownRequests.data || [];
+    partnerDataError = "";
+  } catch (error) {
+    partnerDataError = "Não foi possível carregar os dados do parceiro. Pode continuar a utilizar os restantes recursos e tentar novamente mais tarde.";
+    ownedPartnerLink = null;
+    acceptedPartnerLinks = [];
+    partnerInvites = [];
+    partnerPendingRequests = [];
+    ownerUnlockRequests = [];
+    console.warn("LIFELOCK partner data:", error.message);
+  }
 }
 
 async function createPartnerInvite(emailValue) {
@@ -446,6 +468,7 @@ function partnerSection() {
   );
   const latestOwnerRequest = ownerUnlockRequests[0];
   return '<section class="panel partner-panel"><p class="eyebrow">RESPONSABILIDADE PARTILHADA</p><h3>Um parceiro para ajudar a manter o compromisso.</h3><p class="muted">Convide alguém de confiança. Essa pessoa poderá aprovar ou recusar pedidos de alteração das regras durante o modo rigoroso.</p>' +
+    (partnerDataError ? '<div class="notice" role="status">' + esc(partnerDataError) + '</div>' : '') +
     (ownerLink ? '<div class="partner-link-card"><div><b>' + esc(ownerLink.partner_email) + '</b><small>' + (ownerLink.status === "accepted" ? "Parceiro ligado" : "Convite pendente") + '</small></div>' +
       (ownerLink.status === "pending" ? '<div class="partner-code"><span>' + esc(ownerLink.invite_code) + '</span><button class="btn secondary" id="copy-partner-code">Copiar código</button></div>' : '<span class="status-pill on">LIGADO</span>') +
       '<button class="text-button" id="remove-partner-link">Remover ligação</button></div>' :
@@ -537,26 +560,20 @@ function auth() {
     button.disabled = true;
     button.textContent = "Aguarde…";
     try {
-      let result = signup
-        ? await supabase.auth.signUp({ email, password, options: { data: { full_name: String(form.get("name")).trim() } } })
-        : await supabase.auth.signInWithPassword({ email, password });
-      if (result.error) throw result.error;
-
-      if (!result.data.session && signup) {
-        const retry = await supabase.auth.signInWithPassword({ email, password });
-        if (!retry.error && retry.data.session) result = retry;
-        else if (retry.error?.code === "email_not_confirmed") {
-          throw new Error("O projeto Supabase ainda está a impedir a entrada automática. A opção Confirm email precisa de ser desativada nas definições de autenticação.");
-        } else {
-          throw new Error("A conta foi criada, mas o Supabase não devolveu uma sessão. Use a demonstração para testar enquanto a configuração de autenticação é corrigida.");
-        }
-      }
-      if (!result.data.session) {
-        throw new Error("Não foi possível iniciar a sessão. Verifique o e-mail e a palavra-passe.");
+      const authResult = await passwordAuth(supabase, {
+        signup,
+        email: email.trim().toLowerCase(),
+        password,
+        name: String(form.get("name") || "").trim()
+      });
+      if (authResult.needsEmailConfirmation) {
+        authMessage = "A conta foi criada. Confirme o endereço pelo e-mail recebido e depois entre; o LIFELOCK não inicia uma sessão sem a confirmação exigida pelo projeto.";
+        auth();
+        return;
       }
       demoMode = false;
       localStorage.removeItem("lifelock-demo-mode");
-      user = result.data.user;
+      user = authResult.user;
       await load();
       authMessage = "";
       await refreshNativeStatus();
@@ -580,8 +597,11 @@ function auth() {
         notice.textContent = authMessage;
         if (authForm.isConnected) authForm.before(notice);
       }
-      button.disabled = false;
-      button.textContent = signup ? "Criar conta gratuita" : "Entrar";
+      const currentButton = document.querySelector('#auth-form button[type="submit"]');
+      if (currentButton) {
+        currentButton.disabled = false;
+        currentButton.textContent = signup ? "Criar conta gratuita" : "Entrar";
+      }
     }
   });
   document.querySelector("#demo-login").addEventListener("click", async () => {
@@ -630,7 +650,7 @@ function renderOnboarding() {
         permissionRow("Filtro DNS familiar", "Altera o DNS da rede para Cloudflare Family; o Windows pedirá autorização de administrador.", "VPN", nativeStatus.vpnRunning) +
         permissionRow("Bloqueio de aplicações", "Monitoriza e encerra processos selecionados durante o horário.", "APP", nativeStatus.accessibilityEnabled) +
         permissionRow("Lembretes", "Notificações para os horários das suas atividades.", "NOTIFY", false) +
-      '</div>' : '<div class="notice">Está a utilizar a versão web. Para bloquear aplicações e sites, instale o APK Android ou a aplicação LIFELOCK para Windows.</div>');
+      '</div>' : '<div class="notice">Está a utilizar a versão web. Para bloqueio nativo, instale o APK Android ou a aplicação LIFELOCK para Windows. O LIFELOCK ainda não tem uma aplicação iOS; os controlos Screen Time exigem uma app nativa aprovada pela Apple.</div>');
   }
 
   app.innerHTML = '<main class="onboard-shell"><header class="onboard-top"><div class="brand"><span class="brand-mark">L</span><span>LIFELOCK</span></div><span class="step-label">' + stepNames[onboardingStep] + ' · ' + (onboardingStep + 1) + '/3</span></header>' +
@@ -755,7 +775,7 @@ function home() {
   const next = tasks.find(task => !task.done);
   const adultActive = !!nativeStatus.vpnRunning;
   const appActive = !!nativeStatus.accessibilityEnabled;
-  const statusText = !isNative ? "Instale o LIFELOCK Android ou Windows para ativar o bloqueio real." : isWindows ? "Versão Windows: o filtro DNS e o bloqueio de processos são controlados pela aplicação de ambiente de trabalho." :
+  const statusText = !isNative ? "Na web, o bloqueio entre aplicações não está disponível. Instale o LIFELOCK Android ou Windows; no iOS, os controlos Screen Time ainda não estão integrados nesta versão." : isWindows ? "Versão Windows: o filtro DNS e o bloqueio de processos são controlados pela aplicação de ambiente de trabalho." :
     (adultActive || appActive ? "Proteções nativas detetadas neste dispositivo." : "Conclua as permissões para ativar a proteção.");
   return '<section class="hero-card"><div class="hero-copy"><p class="eyebrow">UM DIA DE CADA VEZ</p><h1>Você não precisa<br><em>voltar aos velhos hábitos.</em></h1><p>O seu progresso começa na próxima escolha. O LIFELOCK ajuda a proteger o seu tempo e manter o foco.</p><button class="btn light" data-tab="protection">Configurar proteção <span>→</span></button></div><div class="hero-mascot">' + mascot("hero") + '<span class="mascot-caption">Estou consigo.</span></div></section>' +
     '<section class="status-strip"><div class="status-indicator ' + ((adultActive || appActive) ? "is-on" : "") + '"></div><div><b>' + ((adultActive || appActive) ? "Proteção em funcionamento" : "Proteção por configurar") + '</b><small>' + esc(statusText) + '</small></div><button class="text-button" data-tab="protection">Ver detalhes →</button></section>' +
@@ -1071,23 +1091,53 @@ function bind() {
   }));
 }
 
-supabase.auth.getSession().then(async result => {
-  user = result.data.session?.user || null;
-  if (user) {
-    demoMode = false;
-    localStorage.removeItem("lifelock-demo-mode");
+async function enterDemoMode() {
+  demoMode = true;
+  localStorage.setItem("lifelock-demo-mode", "1");
+  user = { id: "demo-local", email: "demo@lifelock.local", user_metadata: { full_name: "Demonstração" } };
+  await load();
+  await refreshNativeStatus();
+  await loadPartnerData();
+  render();
+}
+
+async function initializeApp() {
+  let timeoutId;
+  try {
+    const result = await Promise.race([
+      supabase.auth.getSession(),
+      new Promise((_, reject) => { timeoutId = setTimeout(() => reject(new Error("A ligação ao serviço de contas está lenta.")), 8000); })
+    ]);
+    if (result.error) throw result.error;
+    user = result.data.session?.user || null;
+    if (user) {
+      demoMode = false;
+      localStorage.removeItem("lifelock-demo-mode");
+    } else if (demoMode) {
+      user = { id: "demo-local", email: "demo@lifelock.local", user_metadata: { full_name: "Demonstração" } };
+    } else {
+      auth();
+      return;
+    }
     await load();
     await refreshNativeStatus();
-    await loadPartnerData();
+    try { await loadPartnerData(); }
+    catch (error) { console.warn("LIFELOCK partner data:", error.message); }
     render();
-  } else if (demoMode) {
-    user = { id: "demo-local", email: "demo@lifelock.local", user_metadata: { full_name: "Demonstração" } };
-    await load();
-    await refreshNativeStatus();
-    await loadPartnerData();
-    render();
-  } else auth();
-});
+  } catch (error) {
+    if (demoMode) {
+      try { await enterDemoMode(); return; }
+      catch (demoError) { console.warn("LIFELOCK demo startup:", demoError); }
+    }
+    authMode = "login";
+    authMessage = "Não foi possível ligar à conta agora. Pode tentar novamente ou experimentar o modo demonstração.";
+    auth();
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+initializeApp();
 supabase.auth.onAuthStateChange((event, session) => {
   // Do not await Supabase operations inside its auth callback.
   setTimeout(async () => {
