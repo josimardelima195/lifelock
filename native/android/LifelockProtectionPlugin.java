@@ -1,6 +1,5 @@
 package com.lifelock.app;
 
-import android.app.AppOpsManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -9,7 +8,6 @@ import android.content.pm.ResolveInfo;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.PowerManager;
-import android.os.Process;
 import android.provider.Settings;
 import android.text.TextUtils;
 
@@ -91,7 +89,6 @@ public class LifelockProtectionPlugin extends Plugin {
         android.content.SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSObject result = new JSObject();
         result.put("vpnRunning", AdultDnsVpnService.isRunning());
-        result.put("usageAccess", hasUsageAccess());
         result.put("accessibilityEnabled", isAccessibilityEnabled());
         result.put("adultFilterEnabled", prefs.getBoolean("adultFilterEnabled", true));
         result.put("appBlockingEnabled", prefs.getBoolean("appBlockingEnabled", true));
@@ -163,11 +160,6 @@ public class LifelockProtectionPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void openUsageAccessSettings(PluginCall call) {
-        openSettings(call, new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
-    }
-
-    @PluginMethod
     public void openAccessibilitySettings(PluginCall call) {
         openSettings(call, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
     }
@@ -191,16 +183,6 @@ public class LifelockProtectionPlugin extends Plugin {
             call.resolve(new JSObject());
         } catch (Exception error) {
             call.reject("Não foi possível abrir as definições do Android.", error);
-        }
-    }
-
-    private boolean hasUsageAccess() {
-        try {
-            AppOpsManager appOps = (AppOpsManager) getContext().getSystemService(Context.APP_OPS_SERVICE);
-            int mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getContext().getPackageName());
-            return mode == AppOpsManager.MODE_ALLOWED;
-        } catch (Exception ignored) {
-            return false;
         }
     }
 
