@@ -314,17 +314,24 @@ async function setNativeFocusMode(active, durationSeconds = 0) {
 }
 
 async function requestVpnAndStart() {
-  if (!isNative) return toast("Bloqueio nativo", "Instale o LIFELOCK Android ou a aplicação LIFELOCK para Windows para ativar a proteção.");
+  if (isAndroid) {
+    try {
+      await NativeProtection.openPrivateDnsSettings();
+      toast("DNS familiar sem VPN", "Nas definições do Android, escolha DNS Privado > Nome do host do provedor e escreva family.cloudflare-dns.com. O LIFELOCK verifica o estado ao voltar.");
+    } catch (error) {
+      toast("Não foi possível abrir as definições", error.message || "Configure o DNS Privado nas definições do Android.");
+    }
+    return;
+  }
+  if (!isWindows) return toast("Bloqueio nativo", "Instale o LIFELOCK Android ou Windows para ativar a proteção.");
   try {
-    const permission = await NativeProtection.requestVpnPermission();
-    if (!permission.granted) return toast("Permissão não concedida", "O filtro DNS não foi ativado.");
     data.protection.adultFilterEnabled = true;
     await syncNativeRules();
     await NativeProtection.startAdultFilter();
     await save();
     await refreshNativeStatus();
     render();
-    toast("Filtro iniciado", "O LIFELOCK está a usar DNS familiar para bloquear domínios adultos conhecidos.");
+    toast("Filtro familiar iniciado", "O Windows está a usar o DNS familiar para bloquear domínios adultos conhecidos.");
   } catch (error) {
     toast("Falha ao iniciar o filtro", error.message || "Tente novamente.");
   }
@@ -644,7 +651,7 @@ function renderOnboarding() {
   } else {
     body = '<div class="onboard-visual">' + mascot("medium") + '<div><p class="eyebrow">PASSO 3 DE 3</p><h1>Ative a proteção<br><em>no dispositivo.</em></h1><p class="muted">' + (isAndroid ? "O Android pede autorização explícita para filtrar DNS e identificar aplicações bloqueadas." : isWindows ? "O Windows pedirá autorização de administrador para alterar o DNS e manterá o bloqueador de processos na área de notificação." : isIOS ? "O suporte iOS nativo com Screen Time ainda não está integrado nesta versão." : "Instale a aplicação no dispositivo para ativar as proteções nativas.") + ' Ative apenas o que deseja utilizar.</p></div></div>' +
       (isAndroid ? '<div class="permission-list">' +
-        permissionRow("Filtro de conteúdo adulto", "VPN local para filtrar domínios adultos conhecidos.", "VPN", nativeStatus.vpnRunning) +
+        permissionRow("DNS Privado familiar", "Usa o filtro de domínios adultos do Android sem perfil VPN. Ative manualmente family.cloudflare-dns.com.", "DNS", nativeStatus.privateDnsActive) +
         permissionRow("Bloqueio de aplicações", "Serviço de acessibilidade para detetar a aplicação aberta.", "ACCESS", nativeStatus.accessibilityEnabled) +
         permissionRow("Lembretes", "Notificações para os horários das suas atividades.", "NOTIFY", false) +
       '</div>' : isWindows ? '<div class="permission-list">' +
@@ -718,7 +725,7 @@ function renderOnboarding() {
 }
 
 function permissionRow(title, description, kind, granted) {
-  const id = kind === "VPN" ? "grant-vpn" : kind === "ACCESS" ? "grant-accessibility" : kind === "APP" ? "grant-apps" : kind === "USAGE" ? "grant-usage" : "grant-notifications";
+  const id = (kind === "VPN" || kind === "DNS") ? "grant-vpn" : kind === "ACCESS" ? "grant-accessibility" : kind === "APP" ? "grant-apps" : kind === "USAGE" ? "grant-usage" : "grant-notifications";
   return '<div class="permission-row"><div class="permission-icon">' + (granted ? "✓" : "•") + '</div><div class="permission-copy"><b>' + title + '</b><small>' + description + '</small></div><button class="btn ' + (granted ? "success" : "secondary") + '" id="' + id + '">' + (granted ? "Ativo" : "Configurar") + '</button></div>';
 }
 
@@ -773,7 +780,7 @@ function home() {
   const done = tasks.filter(task => task.done).length;
   const habitsDone = data.habits.filter(h => (h.doneDates || []).includes(today())).length;
   const next = tasks.find(task => !task.done);
-  const adultActive = !!nativeStatus.vpnRunning;
+  const adultActive = isAndroid ? !!nativeStatus.privateDnsActive : !!nativeStatus.vpnRunning;
   const appActive = !!nativeStatus.accessibilityEnabled;
   const statusText = !isNative ? "Na web, o bloqueio entre aplicações não está disponível. Instale o LIFELOCK Android ou Windows; no iOS, os controlos Screen Time ainda não estão integrados nesta versão." : isWindows ? "Versão Windows: o filtro DNS e o bloqueio de processos são controlados pela aplicação de ambiente de trabalho." :
     (adultActive || appActive ? "Proteções nativas detetadas neste dispositivo." : "Conclua as permissões para ativar a proteção.");
@@ -792,15 +799,15 @@ function protectionPage() {
   const partnerApproved = ownerUnlockRequests.some(request => request.status === "approved" && request.resolved_at && Date.now() - new Date(request.resolved_at).getTime() < 10 * 60 * 1000);
   const strictLocked = !!p.strictMode && isScheduleActiveNow(p.schedule) && !partnerApproved;
   const nativeReady = isNative;
-  const adultReady = !!nativeStatus.vpnRunning;
+  const adultReady = isAndroid ? !!nativeStatus.privateDnsActive : !!nativeStatus.vpnRunning;
   const accessReady = !!nativeStatus.accessibilityEnabled;
   return '<section class="page-intro"><p class="eyebrow">CENTRAL DE SEGURANÇA</p><h1>Proteja o seu ambiente.</h1><p>Ative os filtros, escolha as aplicações e defina os horários em que deseja manter as distrações afastadas.</p></section>' +
     '<section class="protection-overview"><div class="protection-shield">⬡</div><div><b>' + ((adultReady || accessReady) ? "Proteção parcialmente ativa" : "As proteções ainda não estão completas") + '</b><small>O LIFELOCK mostra separadamente o estado de cada permissão.</small></div><span class="status-pill ' + ((adultReady || accessReady) ? "on" : "") + '">' + ((adultReady || accessReady) ? "ATIVO" : "CONFIGURAR") + '</span></section>' +
     '<div class="content-grid protection-grid">' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">CONTEÚDO ADULTO</p><h3>Filtro de sites adultos</h3></div><span class="status-dot ' + (adultReady ? "on" : "") + '"></span></div>' +
-    '<p class="muted">' + (isWindows ? "Configura o DNS da rede para Cloudflare Family para bloquear domínios adultos conhecidos. O Windows pedirá autorização de administrador." : "Usa uma VPN local de DNS e o serviço de filtragem familiar da Cloudflare para bloquear domínios adultos conhecidos. Não lê fotografias, vídeos ou mensagens.") + '</p>' +
-    '<div class="permission-row compact"><div class="permission-copy"><b>' + (adultReady ? "Filtro DNS em execução" : "Filtro DNS desligado") + '</b><small>' + (adultReady ? (isWindows ? "DNS familiar configurado no Windows." : "O Android mantém a VPN ativa.") : (isWindows ? "É necessária autorização de administrador do Windows." : "É necessária autorização VPN do Android.")) + '</small></div><button class="btn ' + (adultReady ? "danger" : "primary") + '" id="toggle-adult" ' + (strictLocked ? "disabled" : "") + '>' + (adultReady ? "Desativar" : "Ativar filtro") + '</button></div>' +
-    '<p class="tiny muted">Limitação: aplicações com DNS privado próprio, VPN externa ou DoH podem contornar a filtragem. Nenhum filtro DNS garante deteção de todo o conteúdo adulto dentro de plataformas mistas.</p></section>' +
+    '<p class="muted">' + (isWindows ? "Configura o DNS da rede para Cloudflare Family para bloquear domínios adultos conhecidos. O Windows pedirá autorização de administrador." : isAndroid ? "Usa o DNS Privado familiar do Android, sem perfil VPN do LIFELOCK. Bloqueia domínios adultos conhecidos; não analisa imagens, vídeos ou mensagens." : "A versão web não bloqueia conteúdo fora do navegador.") + '</p>' +
+    '<div class="permission-row compact"><div class="permission-copy"><b>' + (adultReady ? (isAndroid ? "DNS Privado familiar ativo" : "Filtro DNS em execução") : (isAndroid ? "DNS Privado não confirmado" : "Filtro DNS desligado")) + '</b><small>' + (adultReady ? (isAndroid ? "Configurado nas definições do Android." : "DNS familiar configurado no Windows.") : (isAndroid ? "Configure family.cloudflare-dns.com nas definições do Android." : "É necessária autorização de administrador do Windows.")) + '</small></div><button class="btn ' + (adultReady ? "secondary" : "primary") + '" id="toggle-adult" ' + (strictLocked ? "disabled" : "") + '>' + (isAndroid ? "Configurar DNS sem VPN" : (adultReady ? "Desativar" : "Ativar filtro")) + '</button></div>' +
+    '<p class="tiny muted">Limitação: o DNS Privado filtra domínios adultos conhecidos, não palavras, imagens, vídeos nem mensagens. O utilizador ainda pode alterar as definições de DNS. VPNs, proxies e DoH próprios podem contornar filtros DNS.</p></section>' +
     '<section class="panel"><div class="panel-head"><div><p class="eyebrow">APLICAÇÕES</p><h3>Bloqueio por horário</h3></div><span class="status-dot ' + (accessReady ? "on" : "") + '"></span></div>' +
     '<p class="muted">' + (isWindows ? "Escolha aplicações em execução. Durante o horário definido, o LIFELOCK fecha os processos selecionados periodicamente." : "Escolha as aplicações que deseja bloquear. O serviço de acessibilidade identifica quando uma delas é aberta durante o período definido.") + '</p>' +
     '<label class="switch-row"><span><b>Ativar bloqueio de aplicações</b><small>' + (isWindows ? (accessReady ? "Monitorização de processos ativa." : "Ative o bloqueio e escolha aplicações.") : (accessReady ? "Serviço de acessibilidade ativo." : "Ative o serviço de acessibilidade do LIFELOCK.")) + '</small></span><input id="app-blocking-toggle" type="checkbox" ' + (p.appBlockingEnabled ? "checked" : "") + (strictLocked ? " disabled" : "") + '><i></i></label>' +
@@ -1023,6 +1030,7 @@ function bind() {
   });
 
   document.querySelector("#toggle-adult")?.addEventListener("click", async () => {
+    if (isAndroid) return requestVpnAndStart();
     if (nativeStatus.vpnRunning) return stopAdultFilter();
     await requestVpnAndStart();
   });
