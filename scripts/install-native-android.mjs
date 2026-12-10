@@ -13,8 +13,6 @@ for (const name of [
   "AppGuardAccessibilityService.java",
   "BlockActivity.java",
   "WakeCheckinActivity.java",
-  "AdultDnsVpnService.java",
-  "BootReceiver.java"
 ]) {
   fs.copyFileSync(path.join(root, "native", "android", name), path.join(packageDir, name));
 }
@@ -41,9 +39,6 @@ let manifest = fs.readFileSync(manifestPath, "utf8");
 const permissions = [
   "android.permission.INTERNET",
   "android.permission.ACCESS_NETWORK_STATE",
-  "android.permission.RECEIVE_BOOT_COMPLETED",
-  "android.permission.FOREGROUND_SERVICE",
-  "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
   "android.permission.POST_NOTIFICATIONS"
 ];
 for (const permission of permissions) {
@@ -67,9 +62,7 @@ if (!manifest.includes("<queries>")) {
 const components = [
   "        <activity\n            android:name=\".BlockActivity\"\n            android:exported=\"false\"\n            android:excludeFromRecents=\"true\"\n            android:launchMode=\"singleTop\"\n            android:theme=\"@android:style/Theme.Material.NoActionBar\" />",
   "        <activity\n            android:name=\".WakeCheckinActivity\"\n            android:exported=\"false\"\n            android:excludeFromRecents=\"true\"\n            android:launchMode=\"singleTop\"\n            android:theme=\"@android:style/Theme.Material.NoActionBar\" />",
-  "        <service\n            android:name=\".AdultDnsVpnService\"\n            android:permission=\"android.permission.BIND_VPN_SERVICE\"\n            android:exported=\"true\"\n            android:foregroundServiceType=\"specialUse\">\n            <property\n                android:name=\"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE\"\n                android:value=\"DNS filtering for adult content\" />\n            <intent-filter>\n                <action android:name=\"android.net.VpnService\" />\n            </intent-filter>\n        </service>",
   "        <service\n            android:name=\".AppGuardAccessibilityService\"\n            android:permission=\"android.permission.BIND_ACCESSIBILITY_SERVICE\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"android.accessibilityservice.AccessibilityService\" />\n            </intent-filter>\n            <meta-data\n                android:name=\"android.accessibilityservice\"\n                android:resource=\"@xml/lifelock_accessibility_service\" />\n        </service>",
-  "        <receiver\n            android:name=\".BootReceiver\"\n            android:enabled=\"true\"\n            android:exported=\"false\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.BOOT_COMPLETED\" />\n                <action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" />\n            </intent-filter>\n        </receiver>"
 ];
 if (!manifest.includes('android:name=".BlockActivity"')) {
   manifest = manifest.replace("</application>", components.join("\n") + "\n    </application>");
