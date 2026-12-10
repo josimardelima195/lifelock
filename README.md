@@ -39,16 +39,17 @@ A aplicação Windows:
 Limitações Windows: o bloqueio de aplicações fecha processos periodicamente; não é uma política AppLocker nem impede que o utilizador encerre o LIFELOCK. A alteração de DNS e do ficheiro hosts exige autorização de administrador. O filtro não classifica conteúdo dentro de plataformas mistas e pode ser contornado por VPN ou DNS-over-HTTPS.
 
 ## Proteções Android no código
-- Serviço VPN local que intercepta pedidos DNS IPv4 e encaminha-os para Cloudflare Family DNS (1.1.1.3), com bloqueio adicional de domínios personalizados.
+- O filtro de domínios usa o DNS Privado integrado do Android, sem criar um perfil VPN do LIFELOCK. O utilizador configura manualmente o nome de host `family.cloudflare-dns.com`; o app verifica esse estado quando possível.
+- O DNS Privado familiar bloqueia domínios adultos conhecidos em todas as redes, mas não palavras em pesquisas, imagens, vídeos nem mensagens.
 - Serviço de acessibilidade que identifica aplicações selecionadas abertas durante os horários definidos e durante uma sessão de foco temporizada, apresentando um ecrã de pausa.
 - Exceções para chamadas, contactos, SMS, aplicações de emergência e relógio/despertador.
 - Check-in opcional no primeiro desbloqueio depois da hora de acordar, com confirmação pessoal ou fotografia capturada pela aplicação de câmara do dispositivo.
 - Parceiro de responsabilidade através de convite por e-mail/código e aprovação de pedidos de alteração de regras, protegido por RLS no Supabase.
-- Regras de bloqueio guardadas localmente e tentativa de restauração da VPN após reinício, quando o utilizador autorizou a VPN.
 
 ## Limitações gerais
-- DNS filtering bloqueia domínios adultos conhecidos; não classifica todas as imagens ou vídeos dentro de redes sociais, e pode ser contornado por DNS privado, DoH ou VPN externa.
-- O check-in de fotografia é uma confirmação pessoal: o LIFELOCK não valida automaticamente se a fotografia mostra uma Bíblia, roupa ou se a pessoa saiu da cama. A imagem não é enviada pelo LIFELOCK.
+- DNS Privado filtra domínios adultos conhecidos; não classifica todas as imagens ou vídeos dentro de redes sociais.
+- No Android, o DNS Privado pode ser alterado pelo próprio utilizador nas definições do sistema; o LIFELOCK não bloqueia definições do dispositivo.
+- O check-in de fotografia é uma confirmação pessoal: o LIFELOCK não valida automaticamente se a fotografia mostra uma Bíblia, caderno ou atividade. A imagem não é enviada pelo LIFELOCK.
 - O bloqueio de aplicações Android requer que o utilizador ative o serviço de acessibilidade. O Android pode permitir que o utilizador o desligue.
 - O parceiro de responsabilidade aprova alterações dentro do LIFELOCK; não impede que alguém desligue permissões diretamente nas definições do Android ou desinstale a aplicação.
 - Um APK comum não pode impedir absolutamente a sua própria desinstalação. Isso exige provisionamento do dispositivo como Device Owner (gestão do dispositivo), algo que não deve ser ativado sem consentimento explícito e configuração administrativa.
