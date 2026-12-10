@@ -45,6 +45,19 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Publish Android debug test release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lifelock-android-test-${{ github.run_number }}
+          name: LIFELOCK Android test build ${{ github.run_number }}
+          body: |
+            Debug-signed test APK for direct installation and evaluation.
+            Not a Google Play release. Android may show an install warning.
+            This build cannot prevent removal on a personal Android device.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          draft: false
+          prerelease: true
       - id: release-signing
         name: Check release signing secrets
         env:
