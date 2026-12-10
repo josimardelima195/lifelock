@@ -45,10 +45,7 @@ const permissions = [
   "android.permission.FOREGROUND_SERVICE",
   "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
   "android.permission.POST_NOTIFICATIONS",
-  "android.permission.WAKE_LOCK",
-  "android.permission.PACKAGE_USAGE_STATS",
-  "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
-];
+"];
 for (const permission of permissions) {
   if (!manifest.includes('android:name="' + permission + '"')) {
     manifest = manifest.replace("<application", '    <uses-permission android:name="' + permission + '" />\n    <application');
